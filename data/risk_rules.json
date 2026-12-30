@@ -1,0 +1,148 @@
+{
+  "version": "1.0.0",
+  "rules": [
+    {
+      "id": "third_party_selling",
+      "category": "Data Sharing",
+      "title": "Sale or Monetization of Personal Data",
+      "severity": "critical",
+      "weight": 25,
+      "patterns": [
+        "sell your personal (information|data)",
+        "monetize your data",
+        "share.*with.*(advertisers|data brokers|marketing partners)",
+        "disclose.*for.*commercial purposes",
+        "third[- ]party advertising partners"
+      ],
+      "description": "The consent notice indicates your personal data may be sold, monetized, or shared with data brokers and third-party advertisers.",
+      "recommendation": "Decline non-essential cookies and look for a 'Do Not Sell or Share My Personal Information' link."
+    },
+    {
+      "id": "cross_site_tracking",
+      "category": "Tracking & Profiling",
+      "title": "Cross-Site Behavioral Tracking",
+      "severity": "high",
+      "weight": 18,
+      "patterns": [
+        "cross[- ]site tracking",
+        "across (other )?websites and apps",
+        "personalized (ads|advertising)",
+        "targeted advertising",
+        "behavioral profiling",
+        "ad targeting",
+        "retargeting"
+      ],
+      "description": "Tracks your browsing activity across different websites and apps to build an advertising or behavioral profile.",
+      "recommendation": "Reject marketing/targeting cookies or enable Global Privacy Control (GPC) in your browser."
+    },
+    {
+      "id": "sensitive_biometric_location",
+      "category": "Sensitive Data",
+      "title": "Biometric, Health, or Precise Location Collection",
+      "severity": "critical",
+      "weight": 22,
+      "patterns": [
+        "biometric (data|information|identifiers)",
+        "facial recognition",
+        "voiceprint",
+        "precise (geo)?location",
+        "gps (location|coordinates)",
+        "health (data|information)",
+        "genetic (data|information)"
+      ],
+      "description": "Requests or implies consent to collect highly sensitive data such as biometrics, health records, or precise GPS location.",
+      "recommendation": "Only grant this if strictly necessary for the service's core function, and check if opt-out is available."
+    },
+    {
+      "id": "forced_consent_wall",
+      "category": "Dark Pattern",
+      "title": "Forced Consent / Cookie Wall",
+      "severity": "high",
+      "weight": 20,
+      "patterns": [
+        "by continuing to (use|browse).*you (agree|consent)",
+        "continued use constitutes (acceptance|consent)",
+        "accept (all )?cookies to continue",
+        "must accept.*to access",
+        "no way to opt out"
+      ],
+      "description": "Uses implied or forced consent ('browse-wrap') where merely viewing the page is treated as agreeing to tracking.",
+      "recommendation": "Consider leaving the site, using strict tracker blocking, or clearing site cookies on exit."
+    },
+    {
+      "id": "indefinite_retention",
+      "category": "Data Retention",
+      "title": "Vague or Indefinite Data Retention",
+      "severity": "medium",
+      "weight": 12,
+      "patterns": [
+        "retain.*for as long as (we deem )?necessary",
+        "indefinitely",
+        "unlimited period",
+        "retain.*even after.*account.*(deleted|closed)"
+      ],
+      "description": "Does not specify a clear retention period or states data may be kept indefinitely or after account closure.",
+      "recommendation": "Review account deletion rights and request erasure under GDPR/CCPA if you stop using the service."
+    },
+    {
+      "id": "broad_affiliates_sharing",
+      "category": "Data Sharing",
+      "title": "Broad Sharing with Affiliates & Partners",
+      "severity": "medium",
+      "weight": 12,
+      "patterns": [
+        "share.*with.*(affiliates|subsidiaries|business partners|trusted partners)",
+        "hundreds of partners",
+        "select partners",
+        "our partners may"
+      ],
+      "description": "Permits sharing your information with an unspecified or large network of affiliates and business partners.",
+      "recommendation": "Open 'Manage Preferences' and disable partner/legitimate-interest toggles individually."
+    },
+    {
+      "id": "ai_training_usage",
+      "category": "AI & Automation",
+      "title": "Use of User Data for AI Model Training",
+      "severity": "high",
+      "weight": 16,
+      "patterns": [
+        "train.*(ai|artificial intelligence|machine learning|models)",
+        "improve our (ai|ml|models) using your",
+        "automated decision[- ]making",
+        "profiling.*automated"
+      ],
+      "description": "Indicates your content, interactions, or personal data may be used to train AI/ML models or for automated profiling.",
+      "recommendation": "Look for an AI training opt-out in privacy settings before submitting sensitive content."
+    },
+    {
+      "id": "international_transfers",
+      "category": "Jurisdiction",
+      "title": "Cross-Border Data Transfers",
+      "severity": "low",
+      "weight": 8,
+      "patterns": [
+        "transfer.*outside (your|the) country",
+        "transferred to.*(united states|other countries)",
+        "stored on servers.*worldwide",
+        "different data protection laws"
+      ],
+      "description": "Your data may be transferred to jurisdictions with weaker privacy protections than your home region.",
+      "recommendation": "Check whether Standard Contractual Clauses (SCCs) or adequacy safeguards are mentioned."
+    },
+    {
+      "id": "asymmetric_dark_pattern",
+      "category": "Dark Pattern",
+      "title": "Asymmetric Consent Choices",
+      "severity": "medium",
+      "weight": 14,
+      "patterns": [
+        "legitimate interest",
+        "pre[- ]selected",
+        "opt[- ]out.*via email",
+        "contact us to (opt out|withdraw)"
+      ],
+      "description": "Makes rejecting tracking harder than accepting (e.g., relying on 'legitimate interest' or requiring manual email opt-out).",
+      "recommendation": "Use the 'Reject All' option if available, or disable 'Legitimate Interest' toggles."
+    }
+  ]
+}

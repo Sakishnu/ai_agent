@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ConsentGuard AI</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="ConsentGuard AI" class="logo" />
+        <div>
+          <h1>ConsentGuard AI</h1>
+          <p class="subtitle">Digital Consent &amp; Privacy Risk Agent</p>
+        </div>
+      </div>
+      <span id="backendStatus" class="status-pill status-checking">Checking...</span>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="scan" role="tab" aria-selected="true">Current Page</button>
+      <button class="tab" data-tab="manual" role="tab" aria-selected="false">Paste Text</button>
+      <button class="tab" data-tab="history" role="tab" aria-selected="false">History</button>
+    </nav>
+
+    <main class="content">
+      <!-- Current Page Tab -->
+      <section id="tab-scan" class="tab-panel active">
+        <div class="toolbar">
+          <div id="currentDomain" class="domain-label">Ready to scan active tab</div>
+          <div class="toolbar-actions">
+            <button id="extractPolicyBtn" class="btn btn-secondary">Extract Policy</button>
+            <button id="scanPageBtn" class="btn btn-primary">Scan Page</button>
+          </div>
+        </div>
+        <div id="scanResult" class="result-area">
+          <div class="empty-state">
+            Click <strong>Scan Page</strong> to inspect consent banners, dark patterns, and privacy risks on the active tab.
+          </div>
+        </div>
+      </section>
+
+      <!-- Manual Text Tab -->
+      <section id="tab-manual" class="tab-panel">
+        <label for="manualText" class="input-label">Paste Privacy Policy, Cookie Notice, or Consent Text</label>
+        <textarea
+          id="manualText"
+          rows="5"
+          placeholder="e.g. By continuing to browse, you agree that we may sell your personal data to third-party advertising partners..."
+        ></textarea>
+        <div class="toolbar">
+          <input id="manualUrl" type="text" class="text-input" placeholder="Optional domain (e.g. example.com)" />
+          <button id="analyzeTextBtn" class="btn btn-primary">Analyze</button>
+        </div>
+        <div id="manualResult" class="result-area"></div>
+      </section>
+
+      <!-- History Tab -->
+      <section id="tab-history" class="tab-panel">
+        <div id="statsBar" class="stats-bar"></div>
+        <div class="toolbar">
+          <span class="section-title">Recent Scans</span>
+          <div class="toolbar-actions">
+            <button id="refreshHistoryBtn" class="btn btn-secondary btn-sm">Refresh</button>
+            <button id="clearHistoryBtn" class="btn btn-danger btn-sm">Clear All</button>
+          </div>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </section>
+    </main>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

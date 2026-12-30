@@ -1,0 +1,7 @@
+{
+  "advertising_tracking": 25,
+  "third_party_sharing": 25,
+  "sensitive_data_collection": 20,
+  "location_collection": 15,
+  "unclear_retention": 15
+}

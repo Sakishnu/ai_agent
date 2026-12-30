@@ -1,0 +1,1 @@
+"""ConsentGuard AI backend package."""
