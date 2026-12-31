@@ -99,8 +99,13 @@ def run_agent_workflow(
     )
 
     # Step 4: Calculate deterministic 0-100 privacy score (prototype estimate)
-    scoring_text = extracted_policy_text if extracted_policy_text else request.observed_text
-    privacy_score = score_privacy_policy(scoring_text)
+    if extracted_policy_text:
+        scoring_text = extracted_policy_text
+        score_source = "privacy_policy"
+    else:
+        scoring_text = request.observed_text
+        score_source = "observed_text_fallback"
+    privacy_score = score_privacy_policy(scoring_text, score_source=score_source)
 
     # Step 5: Check user preferences
     prefs = UserPreferences(**database.get_preferences())
@@ -129,7 +134,38 @@ def run_agent_workflow(
 
     # Step 6: Recommend a consent action (never auto-execute; ask user if unreliable)
     action_avail = observed.banner_action_available
-    if action_avail in {"none", "accept_only", "unknown"} or observed.forced_overlay:
+    if action_avail == "none" and not observed.forced_overlay:
+        if should_reject:
+            recommendation = ConsentRecommendation(
+                recommended_action="no_banner_detected",
+                reason=(
+                    "No cookie consent banner was identified during this scan. This does not confirm "
+                    "tracking is absent — review the site's privacy settings or policy to limit data "
+                    "collection or ad personalization."
+                ),
+                requires_explicit_approval=True,
+                auto_executed=False,
+                can_auto_execute_on_approval=False,
+                manual_guidance=(
+                    "Open your account or site privacy settings (usually in the footer or account menu) "
+                    "to review advertising, tracking, and data-sharing controls."
+                ),
+            )
+        else:
+            recommendation = ConsentRecommendation(
+                recommended_action="no_banner_detected",
+                reason=(
+                    "No cookie consent banner was identified during this scan, and no preference conflicts "
+                    "were matched in the available text. Absence of a banner does not prove tracking is absent."
+                ),
+                requires_explicit_approval=True,
+                auto_executed=False,
+                can_auto_execute_on_approval=False,
+                manual_guidance=(
+                    "Check the privacy policy reference below if you want to verify how cookies or trackers are handled."
+                ),
+            )
+    elif action_avail in {"accept_only", "unknown"} or observed.forced_overlay:
         recommendation = ConsentRecommendation(
             recommended_action="manual_action_required",
             reason=(

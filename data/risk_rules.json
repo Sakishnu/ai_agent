@@ -10,12 +10,24 @@
       "patterns": [
         "sell your personal (information|data)",
         "monetize your data",
-        "share.*with.*(advertisers|data brokers|marketing partners)",
-        "disclose.*for.*commercial purposes",
+        "share[^.!?\\n]{0,80}\\bwith\\b[^.!?\\n]{0,80}\\bdata brokers\\b",
+        "disclose[^.!?\\n]{0,80}\\bfor\\b[^.!?\\n]{0,40}\\bcommercial purposes\\b"
+      ],
+      "description": "The consent notice indicates your personal data may be sold, monetized, or shared with data brokers for commercial purposes.",
+      "recommendation": "Decline non-essential cookies and look for a 'Do Not Sell or Share My Personal Information' link."
+    },
+    {
+      "id": "advertising_partner_sharing",
+      "category": "Data Sharing",
+      "title": "Sharing with Advertising & Marketing Partners",
+      "severity": "medium",
+      "weight": 14,
+      "patterns": [
+        "share[^.!?\\n]{0,80}\\bwith\\b[^.!?\\n]{0,80}\\b(advertisers|marketing partners)\\b",
         "third[- ]party advertising partners"
       ],
-      "description": "The consent notice indicates your personal data may be sold, monetized, or shared with data brokers and third-party advertisers.",
-      "recommendation": "Decline non-essential cookies and look for a 'Do Not Sell or Share My Personal Information' link."
+      "description": "The policy indicates personal or usage data may be shared with advertising or marketing partners.",
+      "recommendation": "Open cookie or ad preferences and disable advertising or marketing partner sharing."
     },
     {
       "id": "cross_site_tracking",
@@ -60,10 +72,10 @@
       "severity": "high",
       "weight": 20,
       "patterns": [
-        "by continuing to (use|browse).*you (agree|consent)",
+        "by continuing to (use|browse)[^.!?\\n]{0,60}\\byou (agree|consent)\\b",
         "continued use constitutes (acceptance|consent)",
         "accept (all )?cookies to continue",
-        "must accept.*to access",
+        "must accept[^.!?\\n]{0,60}\\bto access\\b",
         "no way to opt out"
       ],
       "description": "Uses implied or forced consent ('browse-wrap') where merely viewing the page is treated as agreeing to tracking.",
@@ -76,10 +88,10 @@
       "severity": "medium",
       "weight": 12,
       "patterns": [
-        "retain.*for as long as (we deem )?necessary",
+        "retain[^.!?\\n]{0,80}\\bfor as long as (we deem )?necessary\\b",
         "indefinitely",
         "unlimited period",
-        "retain.*even after.*account.*(deleted|closed)"
+        "retain[^.!?\\n]{0,80}\\beven after[^.!?\\n]{0,40}\\baccount[^.!?\\n]{0,30}\\b(deleted|closed)\\b"
       ],
       "description": "Does not specify a clear retention period or states data may be kept indefinitely or after account closure.",
       "recommendation": "Review account deletion rights and request erasure under GDPR/CCPA if you stop using the service."
@@ -91,7 +103,7 @@
       "severity": "medium",
       "weight": 12,
       "patterns": [
-        "share.*with.*(affiliates|subsidiaries|business partners|trusted partners)",
+        "share[^.!?\\n]{0,80}\\bwith\\b[^.!?\\n]{0,80}\\b(affiliates|subsidiaries|business partners|trusted partners)\\b",
         "hundreds of partners",
         "select partners",
         "our partners may"
@@ -106,10 +118,11 @@
       "severity": "high",
       "weight": 16,
       "patterns": [
-        "train.*(ai|artificial intelligence|machine learning|models)",
-        "improve our (ai|ml|models) using your",
-        "automated decision[- ]making",
-        "profiling.*automated"
+        "\\btrain(?:ing)?\\s+(?:our\\s+|an?\\s+|the\\s+|third[- ]party\\s+)?(?:ai|artificial intelligence|machine learning|ml|llm|foundation)\\s*(?:models?|systems?|algorithms?)?\\b",
+        "\\b(?:use|using)\\s+(?:your\\s+)?(?:data|content|information|interactions|prompts)\\s+to\\s+train\\b",
+        "\\bimprove our (?:ai|ml|models?) using your\\b",
+        "\\bautomated decision[- ]making\\b",
+        "\\bautomated profiling\\b"
       ],
       "description": "Indicates your content, interactions, or personal data may be used to train AI/ML models or for automated profiling.",
       "recommendation": "Look for an AI training opt-out in privacy settings before submitting sensitive content."
@@ -121,9 +134,9 @@
       "severity": "low",
       "weight": 8,
       "patterns": [
-        "transfer.*outside (your|the) country",
-        "transferred to.*(united states|other countries)",
-        "stored on servers.*worldwide",
+        "transfer[^.!?\\n]{0,80}\\boutside (your|the) country\\b",
+        "transferred to[^.!?\\n]{0,80}\\b(united states|other countries)\\b",
+        "stored on servers[^.!?\\n]{0,60}\\bworldwide\\b",
         "different data protection laws"
       ],
       "description": "Your data may be transferred to jurisdictions with weaker privacy protections than your home region.",
@@ -138,7 +151,7 @@
       "patterns": [
         "legitimate interest",
         "pre[- ]selected",
-        "opt[- ]out.*via email",
+        "opt[- ]out[^.!?\\n]{0,40}\\bvia email\\b",
         "contact us to (opt out|withdraw)"
       ],
       "description": "Makes rejecting tracking harder than accepting (e.g., relying on 'legitimate interest' or requiring manual email opt-out).",

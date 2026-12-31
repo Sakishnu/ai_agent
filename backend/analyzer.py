@@ -16,6 +16,21 @@ RULES_PATH = PROJECT_ROOT / "data" / "risk_rules.json"
 
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
+NEGATION_CLAUSE_PATTERN = re.compile(
+    r"\b(?:do not|don't|does not|doesn't|did not|never|will not|won't|no longer|without|no|not|opt out of)\b",
+    flags=re.IGNORECASE,
+)
+
+
+def _is_negated_in_clause(text: str, match_start: int, lookback: int = 50) -> bool:
+    """Return True if a negation cue appears earlier in the same clause before match_start."""
+    prefix = text[max(0, match_start - lookback) : match_start]
+    for sep in (".", "!", "?", ";", "\n", ","):
+        idx = prefix.rfind(sep)
+        if idx != -1:
+            prefix = prefix[idx + 1 :]
+    return NEGATION_CLAUSE_PATTERN.search(prefix) is not None
+
 
 @lru_cache(maxsize=1)
 def load_rules(rules_path: str | None = None) -> list[dict[str, Any]]:
@@ -173,10 +188,7 @@ def analyze_consent(request: AnalyzeRequest) -> AnalyzeResponse:
         for pattern in rule.get("patterns", []):
             match = re.search(pattern, text, flags=re.IGNORECASE)
             if match:
-                prefix = text[max(0, match.start() - 25) : match.start()].lower()
-                if re.search(r"\b(never|not|no|without)\b\s*$", prefix) or re.search(
-                    r"\b(do not|don't|never)\b", prefix
-                ):
+                if _is_negated_in_clause(text, match.start()):
                     continue
                 rule_id = rule["id"]
                 if rule_id in seen_ids:

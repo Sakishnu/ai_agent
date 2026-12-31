@@ -144,3 +144,70 @@ def test_api_extract_policy_endpoint_no_link_returns_clear_message(tmp_path, mon
     assert body["success"] is False
     assert body["readable_text"] == ""
     assert body["error_message"] == "No Privacy Policy link was found on the current website."
+
+
+def test_fetch_policy_retries_once_on_timeout_then_succeeds():
+    attempts = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise httpx.ReadTimeout("simulated timeout", request=request)
+        return httpx.Response(200, text=SAMPLE_POLICY_HTML, headers={"content-type": "text/html"})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as mock_client:
+        result = fetch_and_extract_policy(
+            "https://example.com/",
+            policy_url="https://example.com/privacy",
+            client=mock_client,
+        )
+
+    assert attempts["count"] == 2
+    assert result["success"] is True
+    assert len(result["sections"]) == 3
+
+
+def test_fetch_policy_stops_after_one_timeout_retry():
+    attempts = {"count": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts["count"] += 1
+        raise httpx.ReadTimeout("persistent timeout", request=request)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as mock_client:
+        result = fetch_and_extract_policy(
+            "https://example.com/",
+            policy_url="https://example.com/privacy",
+            client=mock_client,
+        )
+
+    assert attempts["count"] == 2  # 1 initial + 1 retry only
+    assert result["success"] is False
+    assert "Could not retrieve the Privacy Policy" in result["error_message"]
+
+
+def test_fetch_policy_does_not_retry_http_403_or_404():
+    for status_code in (403, 404):
+        attempts = {"count": 0}
+
+        def handler(_request: httpx.Request, code=status_code) -> httpx.Response:
+            attempts["count"] += 1
+            return httpx.Response(code, text="Error")
+
+        with httpx.Client(transport=httpx.MockTransport(handler)) as mock_client:
+            result = fetch_and_extract_policy(
+                "https://example.com/",
+                policy_url="https://example.com/privacy",
+                client=mock_client,
+            )
+
+        assert attempts["count"] == 1
+        assert result["success"] is False
+        assert str(status_code) in result["error_message"]
+
+
+def test_fetch_policy_default_timeout_is_20_seconds():
+    import inspect
+
+    sig = inspect.signature(fetch_and_extract_policy)
+    assert sig.parameters["timeout"].default == 20.0

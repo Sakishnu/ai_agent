@@ -70,3 +70,30 @@ def test_high_risk_text_and_dark_patterns():
     assert "dom_forced_overlay" in finding_ids
     assert "dom_third_party_scripts" in finding_ids
     assert "dom_missing_privacy_link" in finding_ids
+
+
+def test_partner_sharing_separated_from_selling_and_negations_respected():
+    partner_res = analyze_consent(
+        AnalyzeRequest(
+            url="https://partner.example.com",
+            text="We share your information with advertising and marketing partners.",
+        )
+    )
+    partner_ids = {f.id for f in partner_res.findings}
+    assert "advertising_partner_sharing" in partner_ids
+    assert "third_party_selling" not in partner_ids
+
+    clean_res = analyze_consent(
+        AnalyzeRequest(
+            url="https://non-selling.example.com",
+            text=(
+                "We never sell your personal data to data brokers. "
+                "We do not share your personal information with third-party advertisers. "
+                "We train our support staff carefully. Our subscription models are transparent."
+            ),
+        )
+    )
+    clean_ids = {f.id for f in clean_res.findings}
+    assert "third_party_selling" not in clean_ids
+    assert "advertising_partner_sharing" not in clean_ids
+    assert "ai_training_usage" not in clean_ids

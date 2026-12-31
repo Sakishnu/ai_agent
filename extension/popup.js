@@ -45,75 +45,419 @@ async function checkBackendHealth() {
   }
 }
 
-function renderAnalysis(container, data) {
-  const sig = data.signals || {};
-  const chips = [];
-  if (sig.consent_banner_detected) chips.push({ text: "Banner Detected", warn: false });
-  if (sig.prechecked_boxes > 0) chips.push({ text: `${sig.prechecked_boxes} Pre-checked Box(es)`, warn: true });
-  if (sig.missing_reject_all) chips.push({ text: "No Reject All", warn: true });
-  if (sig.forced_overlay) chips.push({ text: "Blocking Overlay", warn: true });
-  if (sig.third_party_scripts_count > 0) {
-    chips.push({ text: `${sig.third_party_scripts_count} 3rd-Party Scripts`, warn: sig.third_party_scripts_count > 10 });
+function formatConfidenceLabel(level) {
+  const labels = {
+    high: "High",
+    medium: "Medium",
+    low: "Low",
+    insufficient_data: "Insufficient data"
+  };
+  return labels[level] || String(level || "Unknown");
+}
+
+function formatSourceLabel(source) {
+  const labels = {
+    privacy_policy: "Privacy policy",
+    observed_text_fallback: "Page text (fallback)",
+    manual_text: "Manual text"
+  };
+  return labels[source] || "Unknown source";
+}
+
+function normalizeComparableUrl(raw) {
+  try {
+    const u = new URL(raw);
+    return `${u.origin}${u.pathname.replace(/\/+$/, "")}`.toLowerCase();
+  } catch {
+    return String(raw || "").trim().replace(/\/+$/, "").toLowerCase();
+  }
+}
+
+function getScorecardVisual(scoreObj) {
+  const coveragePct = typeof scoreObj.coverage_percent === "number" ? scoreObj.coverage_percent : 0;
+  const isUnassessed = coveragePct === 0 || scoreObj.confidence_level === "insufficient_data";
+  if (isUnassessed) {
+    return {
+      colorClass: "",
+      pillText: "",
+      isUnassessed: true
+    };
+  }
+  if (scoreObj.scorecard_color === "red") {
+    return {
+      colorClass: "sc-red",
+      pillText: `▲ ${scoreObj.scorecard_level || "HIGH RISK"}`,
+      isUnassessed: false
+    };
+  }
+  if (scoreObj.scorecard_color === "yellow") {
+    return {
+      colorClass: "sc-yellow",
+      pillText: `! ${scoreObj.scorecard_level || "MEDIUM RISK"}`,
+      isUnassessed: false
+    };
+  }
+  return {
+    colorClass: "sc-green",
+    pillText: `✓ ${scoreObj.scorecard_level || "LOW RISK"}`,
+    isUnassessed: false
+  };
+}
+
+function getEvidenceSourceLabel(scoreSource) {
+  if (scoreSource === "privacy_policy") return "Policy excerpt";
+  if (scoreSource === "observed_text_fallback") return "Observed page text (not confirmed full policy)";
+  return "Submitted text excerpt";
+}
+
+function buildObservedNotes(obs) {
+  if (!obs) return [];
+  const notes = [];
+  if (obs.prechecked_boxes > 0) {
+    notes.push(`${obs.prechecked_boxes} pre-checked consent box(es) observed on page.`);
+  }
+  if (obs.missing_reject_all) {
+    notes.push("No matching 'Reject All' button observed on the banner.");
+  }
+  if (obs.forced_overlay) {
+    notes.push("Blocking consent overlay observed on the page.");
+  }
+  if (obs.third_party_scripts_count > 0) {
+    notes.push(
+      `${obs.third_party_scripts_count} third-party script(s) loaded (script presence alone does not prove data sharing).`
+    );
+  }
+  return notes;
+}
+
+function renderDimensionCard(dim, scoreSource) {
+  let pillClass = "dim-not-specified";
+  let pillText = "Not Specified";
+  if (dim.has_conflict) {
+    pillClass = "sc-yellow";
+    pillText = "⚠ Conflict – Review";
+  } else if (dim.status === "detected") {
+    pillClass = "sc-red";
+    pillText = "▲ Risk Found";
+  } else if (dim.status === "absent_disclosed") {
+    pillClass = "sc-green";
+    pillText = "✓ Limited";
   }
 
-  const chipsHtml = chips.length
-    ? `<div class="chips">${chips
-        .map((c) => `<span class="chip ${c.warn ? "chip-warn" : ""}">${escapeHtml(c.text)}</span>`)
+  const subCats = Array.isArray(dim.sub_categories) ? dim.sub_categories : [];
+  const subCatsHtml = subCats.length
+    ? `<div class="subcat-chips">${subCats
+        .map((sc) => `<span class="subcat-chip">${escapeHtml(sc)}</span>`)
         .join("")}</div>`
     : "";
 
-  const findingsHtml = data.findings && data.findings.length
-    ? `<div class="section-title">Detected Risks (${data.findings.length})</div>` +
-      data.findings
-        .map(
-          (f) => `
-        <div class="finding-card">
-          <div class="finding-header">
-            <span class="finding-title">${escapeHtml(f.title)}</span>
-            <span class="severity-tag ${levelClass(f.severity)}">${escapeHtml(f.severity)}</span>
-          </div>
-          <p class="finding-desc">${escapeHtml(f.description)}</p>
-          ${f.evidence ? `<div class="finding-evidence">${escapeHtml(f.evidence)}</div>` : ""}
-          <div class="finding-rec">Tip: ${escapeHtml(f.recommendation)}</div>
-        </div>`
-        )
-        .join("")
-    : `<div class="empty-state">No risky consent clauses or dark patterns detected.</div>`;
+  const evSourceLabel = getEvidenceSourceLabel(scoreSource);
+  let evidenceHtml = "";
+  if (dim.has_conflict) {
+    const riskItems = (dim.risk_evidence || [])
+      .map((e) => `<div class="finding-evidence ev-risk">&ldquo;${escapeHtml(e)}&rdquo;</div>`)
+      .join("");
+    const safeItems = (dim.safe_evidence || [])
+      .map((e) => `<div class="finding-evidence ev-safe">&ldquo;${escapeHtml(e)}&rdquo;</div>`)
+      .join("");
+    evidenceHtml = `
+      <div class="ev-group-label">Risk-indicating ${escapeHtml(evSourceLabel.toLowerCase())}:</div>
+      ${riskItems || `<div class="finding-evidence ev-risk">No direct risk excerpt returned.</div>`}
+      <div class="ev-group-label">Limiting ${escapeHtml(evSourceLabel.toLowerCase())}:</div>
+      ${safeItems || `<div class="finding-evidence ev-safe">No direct limiting excerpt returned.</div>`}
+    `;
+  } else if (dim.evidence && dim.evidence.length) {
+    const evClass = dim.status === "absent_disclosed" ? "ev-safe" : "ev-risk";
+    evidenceHtml = `
+      <div class="ev-group-label">${escapeHtml(evSourceLabel)}:</div>
+      ${dim.evidence
+        .map((e) => `<div class="finding-evidence ${evClass}">&ldquo;${escapeHtml(e)}&rdquo;</div>`)
+        .join("")}
+    `;
+  } else if (dim.status === "detected") {
+    evidenceHtml = `<div class="finding-evidence ev-risk">No direct excerpt was returned for this category.</div>`;
+  }
 
-  container.innerHTML = `
-    <div class="score-card">
-      <div class="score-badge ${levelClass(data.risk_level)}">
-        <span class="score-number">${escapeHtml(data.risk_score)}</span>
-        <span class="score-label">${escapeHtml(data.risk_level)}</span>
+  return `
+    <div class="dim-card">
+      <div class="dim-header">
+        <span class="dim-title">${escapeHtml(dim.label)}</span>
+        <span class="dim-pill ${pillClass}">${escapeHtml(pillText)}</span>
       </div>
-      <div class="summary-text">${escapeHtml(data.summary)}</div>
+      <p class="finding-desc">${escapeHtml(dim.explanation)}</p>
+      ${subCatsHtml}
+      ${evidenceHtml}
+      ${dim.recommendation ? `<div class="finding-rec">Tip: ${escapeHtml(dim.recommendation)}</div>` : ""}
     </div>
-    ${chipsHtml}
-    ${findingsHtml}
   `;
 }
 
-async function analyzePayload(payload, targetContainer, updateBadge = false) {
-  targetContainer.innerHTML = `<div class="empty-state">Analyzing consent &amp; privacy signals...</div>`;
+function renderScorecard(container, scoreObj, options = {}) {
+  const visual = getScorecardVisual(scoreObj);
+  const coveragePct = typeof scoreObj.coverage_percent === "number" ? scoreObj.coverage_percent : 0;
+  const confidenceText = formatConfidenceLabel(scoreObj.confidence_level);
+  const scoreSource = scoreObj.score_source || "manual_text";
+  const sourceText = formatSourceLabel(scoreSource);
+  const policyExtracted = options.policyExtracted !== undefined ? Boolean(options.policyExtracted) : scoreSource === "privacy_policy";
+  const isFallback = scoreSource === "observed_text_fallback" || (options.observedBehaviour && !policyExtracted);
+  const overallScoreText = `${scoreObj.risk_score ?? 0} / 100`;
+  const hasAssessedScore = typeof scoreObj.assessed_risk_score === "number";
+  const assessedScoreHtml = hasAssessedScore
+    ? `<div class="score-tile">
+         <span class="meta-key">Assessed Score</span>
+         <div class="score-tile-val">${escapeHtml(scoreObj.assessed_risk_score)} / 100</div>
+         <div class="score-tile-hint">Disclosed items only (${escapeHtml(coveragePct)}% covered).</div>
+       </div>`
+    : "";
+
+  const extractionError = String(options.extractionError || "").trim();
+  const hasExtractionFailure = !policyExtracted && Boolean(extractionError);
+  const unassessedTitle = hasExtractionFailure
+    ? "Privacy policy could not be retrieved."
+    : policyExtracted
+    ? "Privacy policy was retrieved, but no categories could be assessed."
+    : "No privacy categories could be assessed from the available text.";
+  const unassessedDetail = hasExtractionFailure
+    ? "The policy fetch failed, so this result does not prove the policy contains no disclosures."
+    : policyExtracted
+    ? "No disclosures matched the 5 tracked categories. Missing information is not evidence of safety — please open and review the privacy policy directly."
+    : "Missing information is not evidence of safety. Please open and review the website's privacy policy directly.";
+  const unassessedErrorHtml = hasExtractionFailure
+    ? `<div class="finding-evidence ev-risk" style="margin-top:6px;"><strong>Error:</strong> ${escapeHtml(extractionError)}</div>`
+    : "";
+
+  const scoreSummaryHtml = visual.isUnassessed
+    ? `<div class="unassessed-notice" role="status" aria-live="polite">
+         <div><strong>${escapeHtml(unassessedTitle)}</strong></div>
+         <div class="unassessed-note">${escapeHtml(unassessedDetail)}</div>
+         ${unassessedErrorHtml}
+         <div class="scorecard-meta">
+           <div class="meta-tile">
+             <span class="meta-key">Coverage</span>
+             <span class="meta-val">${escapeHtml(coveragePct)}%</span>
+           </div>
+           <div class="meta-tile">
+             <span class="meta-key">Confidence</span>
+             <span class="meta-val">${escapeHtml(confidenceText)}</span>
+           </div>
+         </div>
+       </div>`
+    : `<div class="scorecard-banner ${visual.colorClass}" role="status" aria-live="polite">
+         <div class="scorecard-top">
+           <span class="scorecard-score">${escapeHtml(overallScoreText)}</span>
+           <span class="scorecard-pill ${visual.colorClass}">${escapeHtml(visual.pillText)}</span>
+         </div>
+         <div class="scorecard-split">
+           <div class="score-tile">
+             <span class="meta-key">Overall Score</span>
+             <div class="score-tile-val">${escapeHtml(overallScoreText)}</div>
+             <div class="score-tile-hint">All 5 categories (unknown adds 0, not safe).</div>
+           </div>
+           ${assessedScoreHtml}
+         </div>
+         <div class="scorecard-meta">
+           <div class="meta-tile">
+             <span class="meta-key">Coverage</span>
+             <span class="meta-val">${escapeHtml(coveragePct)}%</span>
+           </div>
+           <div class="meta-tile">
+             <span class="meta-key">Confidence</span>
+             <span class="meta-val">${escapeHtml(confidenceText)}</span>
+           </div>
+         </div>
+       </div>`;
+
+  const conflictCount = Number(scoreObj.conflict_count || 0);
+  const conflictBannerHtml = conflictCount > 0
+    ? `<div class="conflict-alert"><strong>⚠ ${escapeHtml(conflictCount)} Conflicting Statement(s):</strong> Text contains both risk and limiting wording. Please review carefully (does not prove deception).</div>`
+    : "";
+
+  const dimensions = Array.isArray(scoreObj.dimensions) ? scoreObj.dimensions : [];
+  const detectedDims = dimensions
+    .filter((d) => d.status === "detected")
+    .slice()
+    .sort((a, b) => Number(Boolean(b.has_conflict)) - Number(Boolean(a.has_conflict)) || (b.weight || 0) - (a.weight || 0));
+  const topDims = detectedDims.slice(0, 3);
+  const obs = options.observedBehaviour;
+  const obsNotes = buildObservedNotes(obs);
+  const hasActionableObs = Boolean(
+    obs && (obs.prechecked_boxes > 0 || obs.missing_reject_all || obs.forced_overlay)
+  );
+
+  let topFindingsInner = "";
+  if (topDims.length > 0) {
+    const originNote = scoreSource === "manual_text"
+      ? `<p class="source-note">Findings from the text you submitted.</p>`
+      : isFallback
+      ? `<p class="source-note">Observation-based findings from page text — full privacy policy was not confirmed.</p>`
+      : `<p class="source-note">Findings from extracted privacy policy statements.</p>`;
+    topFindingsInner = `${originNote}<ul class="top-findings-list">${topDims
+      .map((d) => {
+        const snippet = (d.risk_evidence && d.risk_evidence[0]) || (d.evidence && d.evidence[0]) || "";
+        const tag = d.has_conflict ? " (Conflicting statements)" : "";
+        return `<li><strong>${escapeHtml(d.label)}</strong>${escapeHtml(tag)}${
+          snippet ? `<div class="finding-evidence ev-risk" style="margin-top:3px;">&ldquo;${escapeHtml(snippet)}&rdquo;</div>` : ""
+        }</li>`;
+      })
+      .join("")}</ul>`;
+  } else if (visual.isUnassessed) {
+    if (hasActionableObs) {
+      topFindingsInner = `<p class="source-note">Policy disclosures were unavailable. Website observations only (not confirmed policy violations):</p>
+        <ul class="top-findings-list">${obsNotes.slice(0, 3).map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>`;
+    } else {
+      topFindingsInner = `<div class="finding-desc" style="margin-bottom:0;">No privacy statements were available to confirm risks or safety.</div>`;
+    }
+  } else if (Number(scoreObj.unknown_count || 0) > 0) {
+    topFindingsInner = `<div class="finding-desc" style="margin-bottom:0;">No risk statements were matched in disclosed items; ${escapeHtml(
+      scoreObj.unknown_count
+    )} category/categories remain unspecified (not verified safe).</div>`;
+  } else {
+    topFindingsInner = `<div class="finding-desc" style="margin-bottom:0;">All 5 privacy categories were explicitly limited in the disclosed text.</div>`;
+  }
+
+  const topFindingsHtml = `
+    <div class="section-title">Top Findings</div>
+    <div class="top-findings-card">${topFindingsInner}</div>
+  `;
+
+  // Observed website behaviour chips (kept strictly separate from policy scorecard)
+  let observedHtml = "";
+  if (obs) {
+    const chips = [];
+    if (obs.consent_banner_detected) chips.push({ text: "Banner Detected", warn: false });
+    if (obs.prechecked_boxes > 0) chips.push({ text: `${obs.prechecked_boxes} Pre-checked Box(es)`, warn: true });
+    if (obs.missing_reject_all) chips.push({ text: "No Reject All", warn: true });
+    if (obs.forced_overlay) chips.push({ text: "Blocking Overlay", warn: true });
+    if (obs.third_party_scripts_count > 0) {
+      chips.push({ text: `${obs.third_party_scripts_count} 3rd-Party Scripts`, warn: obs.third_party_scripts_count > 10 });
+    }
+    if (chips.length) {
+      observedHtml = `
+        <div class="section-title">Website Observations (Separate from Policy)</div>
+        <div class="chips">${chips
+          .map((c) => `<span class="chip ${c.warn ? "chip-warn" : ""}">${escapeHtml(c.text)}</span>`)
+          .join("")}</div>
+        <p class="obs-disclaimer">Observed website behaviour does not prove policy violations. Third-party script counts alone do not prove personal data is being shared.</p>
+      `;
+    }
+  }
+
+  const dimensionsHtml = dimensions.length
+    ? `<div class="section-title">5 Privacy Risk Categories</div>` +
+      dimensions.map((d) => renderDimensionCard(d, scoreSource)).join("")
+    : `<div class="empty-state">No risk category breakdown available.</div>`;
+
+  const recObj = options.recommendation;
+  const recHtml = recObj
+    ? `
+      <div class="section-title">Recommendation</div>
+      <div class="rec-card">
+        <div>${escapeHtml(recObj.reason || "Review site privacy settings before consenting.")}</div>
+        ${recObj.manual_guidance ? `<div class="finding-desc" style="margin-top:4px;margin-bottom:0;">${escapeHtml(recObj.manual_guidance)}</div>` : ""}
+      </div>
+    `
+    : "";
+
+  const rawPolicyUrl = options.policyUrl || "";
+  const pageUrl = options.pageUrl || "";
+  const hasDistinctPolicyUrl =
+    Boolean(policyExtracted && rawPolicyUrl) &&
+    normalizeComparableUrl(rawPolicyUrl) !== normalizeComparableUrl(pageUrl);
+
+  const refsInnerHtml = hasDistinctPolicyUrl
+    ? `<div class="refs-item"><strong>Privacy policy analysed:</strong> ${escapeHtml(rawPolicyUrl)}</div>
+       ${pageUrl ? `<div class="refs-item"><strong>Website scanned:</strong> ${escapeHtml(pageUrl)}</div>` : ""}`
+    : hasExtractionFailure
+    ? `${pageUrl ? `<div class="refs-item"><strong>Website scanned:</strong> ${escapeHtml(pageUrl)}</div>` : ""}
+       <div class="refs-item"><strong>Privacy policy analysed:</strong> Retrieval failed (${escapeHtml(extractionError)}).</div>`
+    : `${pageUrl ? `<div class="refs-item"><strong>Website scanned:</strong> ${escapeHtml(pageUrl)}</div>` : ""}
+       <div class="refs-item"><strong>Privacy policy analysed:</strong> ${
+         scoreSource === "manual_text"
+           ? "Submitted text (no policy URL provided)."
+           : "Not retrieved during this scan (page text analysed as fallback)."
+       }</div>`;
+
+  const refsHtml = `
+    <details class="refs-details" open>
+      <summary>Source References</summary>
+      ${refsInnerHtml}
+      <div class="refs-item"><strong>Source type:</strong> ${escapeHtml(sourceText)}</div>
+    </details>
+  `;
+
+  container.innerHTML = `
+    ${scoreSummaryHtml}
+    ${conflictBannerHtml}
+    ${topFindingsHtml}
+    ${recHtml}
+    ${observedHtml}
+    ${dimensionsHtml}
+    ${refsHtml}
+    <div class="disclaimer-note">${escapeHtml(scoreObj.disclaimer || "Prototype estimate only — not legal advice.")}</div>
+  `;
+}
+
+async function runScorecardForPage(pageData, targetContainer, updateBadge = false) {
+  targetContainer.innerHTML = `<div class="empty-state">Building Privacy Risk Scorecard...</div>`;
   try {
-    const res = await fetch(`${API_BASE}/api/analyze`, {
+    const res = await fetch(`${API_BASE}/api/agent/run`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({
+        url: pageData.url,
+        page_title: pageData.page_title || "",
+        observed_text: pageData.text || "",
+        signals: pageData.signals || {},
+        privacy_policy_url: pageData.privacy_policy_url || null,
+        banner_action_available: pageData.banner_action_available || "unknown"
+      })
     });
     if (!res.ok) {
       throw new Error(`API returned status ${res.status}`);
     }
     const data = await res.json();
-    renderAnalysis(targetContainer, data);
+    const scoreObj = data.privacy_score || {};
+    renderScorecard(targetContainer, scoreObj, {
+      observedBehaviour: data.observed_behaviour,
+      policyExtracted: Boolean(data.policy_statements?.policy_extracted),
+      extractionError: data.policy_statements?.extraction_error || "",
+      recommendation: data.recommendation,
+      pageUrl: pageData.url,
+      policyUrl: data.policy_statements?.policy_url
+    });
 
     if (updateBadge && chrome?.runtime?.sendMessage) {
       chrome.runtime.sendMessage({
         type: "UPDATE_BADGE",
-        risk_score: data.risk_score,
-        risk_level: data.risk_level
+        risk_score: scoreObj.risk_score,
+        risk_level: scoreObj.risk_level,
+        scorecard_color: scoreObj.scorecard_color,
+        confidence_level: scoreObj.confidence_level
       });
     }
+  } catch (err) {
+    targetContainer.innerHTML = `
+      <div class="error-box">
+        Could not reach ConsentGuard AI backend at <code>${escapeHtml(API_BASE)}</code>.<br/>
+        Start the FastAPI server first, then try again.<br/><small>${escapeHtml(err.message)}</small>
+      </div>
+    `;
+  }
+}
+
+async function scoreManualText(text, targetContainer, pageUrl) {
+  targetContainer.innerHTML = `<div class="empty-state">Building Privacy Risk Scorecard...</div>`;
+  try {
+    const res = await fetch(`${API_BASE}/api/score`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text })
+    });
+    if (!res.ok) {
+      throw new Error(`API returned status ${res.status}`);
+    }
+    const scoreObj = await res.json();
+    renderScorecard(targetContainer, scoreObj, { pageUrl });
   } catch (err) {
     targetContainer.innerHTML = `
       <div class="error-box">
@@ -152,7 +496,7 @@ async function scanActiveTab() {
       throw new Error(response?.error || "Failed to read page DOM");
     }
 
-    await analyzePayload(response.data, scanResultEl, true);
+    await runScorecardForPage(response.data, scanResultEl, true);
   } catch (err) {
     scanResultEl.innerHTML = `<div class="error-box">Scan failed: ${escapeHtml(err.message)}</div>`;
   } finally {
@@ -335,7 +679,7 @@ analyzeTextBtn.addEventListener("click", async () => {
   }
   const domainInput = manualUrlEl.value.trim();
   const url = domainInput ? (domainInput.includes("://") ? domainInput : `https://${domainInput}`) : "https://manual-input.local";
-  await analyzePayload({ url, page_title: "Manual Text Analysis", text }, manualResultEl, false);
+  await scoreManualText(text, manualResultEl, url);
 });
 
 refreshHistoryBtn.addEventListener("click", loadHistory);

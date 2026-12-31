@@ -201,7 +201,11 @@ def deterministic_score_endpoint(
     payload: DeterministicScoreRequest,
 ) -> DeterministicScoreResponse:
     """Compute a deterministic 0-100 prototype privacy risk score with evidence and unknowns."""
-    return score_privacy_policy(text=payload.text, weights=payload.weights)
+    return score_privacy_policy(
+        text=payload.text,
+        weights=payload.weights,
+        score_source="manual_text",
+    )
 
 
 @app.post("/api/explain-multilingual", response_model=MultilingualExplainResponse)

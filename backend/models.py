@@ -259,6 +259,13 @@ class DimensionScore(BaseModel):
     points_awarded: int = Field(ge=0)
     evidence: list[str] = Field(default_factory=list)
     explanation: str
+    has_conflict: bool = False
+    risk_evidence: list[str] = Field(default_factory=list)
+    safe_evidence: list[str] = Field(default_factory=list)
+    matched_signal_count: int = Field(default=0, ge=0)
+    sub_score: int = Field(default=0, ge=0, le=100)
+    recommendation: str = ""
+    sub_categories: list[str] = Field(default_factory=list)
 
 
 class DeterministicScoreRequest(BaseModel):
@@ -283,6 +290,30 @@ class DeterministicScoreResponse(BaseModel):
     unknown_dimensions: list[str] = Field(default_factory=list)
     dimensions: list[DimensionScore]
     summary: str
+    scorecard_level: str = Field(
+        default="LOW RISK",
+        pattern="^(LOW RISK|MEDIUM RISK|HIGH RISK)$",
+    )
+    scorecard_color: str = Field(
+        default="green",
+        pattern="^(green|yellow|red)$",
+    )
+    scorecard_label: str = "LOW RISK (Green)"
+    assessed_risk_score: int | None = Field(default=None, ge=0, le=100)
+    assessed_weight: int = Field(default=0, ge=0)
+    detected_count: int = Field(default=0, ge=0)
+    disclosed_count: int = Field(default=0, ge=0)
+    conflict_count: int = Field(default=0, ge=0)
+    coverage_percent: float = Field(default=0.0, ge=0.0, le=100.0)
+    confidence_level: str = Field(
+        default="insufficient_data",
+        pattern="^(high|medium|low|insufficient_data)$",
+    )
+    score_source: str = Field(
+        default="manual_text",
+        pattern="^(privacy_policy|observed_text_fallback|manual_text)$",
+    )
+    scoring_version: str = "2.0.0"
 
 
 SUPPORTED_EXPLANATION_LANGUAGES: tuple[str, ...] = (
@@ -443,7 +474,7 @@ class ConsentRecommendation(BaseModel):
     """Recommended consent action requiring explicit user approval."""
 
     recommended_action: str = Field(
-        pattern="^(reject_all|customize_preferences|accept_essential_only|manual_action_required)$"
+        pattern="^(reject_all|customize_preferences|accept_essential_only|manual_action_required|no_banner_detected)$"
     )
     reason: str
     requires_explicit_approval: bool = True

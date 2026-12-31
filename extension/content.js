@@ -232,16 +232,19 @@
         }
         .cg-panel {
           pointer-events: auto;
-          width: 300px;
+          width: 328px;
           max-width: calc(100vw - 32px);
+          max-height: 78vh;
+          display: flex;
+          flex-direction: column;
           background: #000000;
           color: #ffffff;
           border: 1px solid #333333;
-          border-radius: 10px;
+          border-radius: 12px;
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-          font-size: 12px;
-          line-height: 1.4;
-          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+          font-size: 12.5px;
+          line-height: 1.45;
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
           overflow: hidden;
         }
         .cg-panel.minimized {
@@ -252,15 +255,16 @@
           align-items: center;
           justify-content: space-between;
           gap: 10px;
-          padding: 8px 10px;
-          border-bottom: 1px solid #222222;
+          padding: 9px 12px;
+          border-bottom: 1px solid #262626;
+          flex-shrink: 0;
         }
         .cg-panel.minimized .cg-header {
           border-bottom: none;
         }
         .cg-title {
           font-weight: 700;
-          font-size: 12px;
+          font-size: 13px;
           color: #ffffff;
         }
         .cg-controls {
@@ -270,11 +274,11 @@
         .cg-icon-btn {
           background: transparent;
           color: #ffffff;
-          border: 1px solid #333333;
+          border: 1px solid #404040;
           border-radius: 4px;
-          width: 22px;
-          height: 22px;
-          font-size: 12px;
+          width: 24px;
+          height: 24px;
+          font-size: 13px;
           line-height: 1;
           cursor: pointer;
           display: inline-flex;
@@ -285,86 +289,291 @@
           background: #1a1a1a;
         }
         .cg-body {
-          padding: 10px;
+          padding: 10px 12px 12px;
+          overflow-y: auto;
         }
         .cg-panel.minimized .cg-body {
           display: none;
         }
+        .cg-score-card {
+          border-radius: 8px;
+          padding: 10px;
+          margin-bottom: 9px;
+          border: 1px solid #52525b;
+          background: #18181b;
+        }
+        .cg-score-card.cg-green {
+          border-color: #22c55e;
+          background: rgba(34, 197, 94, 0.14);
+        }
+        .cg-score-card.cg-yellow {
+          border-color: #eab308;
+          background: rgba(234, 179, 8, 0.14);
+        }
+        .cg-score-card.cg-red {
+          border-color: #ef4444;
+          background: rgba(239, 68, 68, 0.14);
+        }
+        .cg-unassessed-card {
+          border-radius: 8px;
+          padding: 10px;
+          margin-bottom: 9px;
+          border: 1px solid #404040;
+          background: #141414;
+          color: #f4f4f5;
+          font-size: 12px;
+          line-height: 1.4;
+        }
+        .cg-subcats {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 4px;
+          margin: 5px 0 3px;
+        }
+        .cg-subcat-tag {
+          font-size: 10px;
+          padding: 1px 6px;
+          border-radius: 4px;
+          background: #1f2937;
+          border: 1px solid #4b5563;
+          color: #f3f4f6;
+        }
         .cg-score-row {
           display: flex;
-          align-items: baseline;
+          align-items: center;
           justify-content: space-between;
-          margin-bottom: 8px;
+          gap: 8px;
         }
         .cg-score {
-          font-size: 18px;
+          font-size: 20px;
           font-weight: 800;
           color: #ffffff;
         }
-        .cg-level {
+        .cg-risk-pill {
           font-size: 11px;
-          color: #cccccc;
+          font-weight: 700;
+          letter-spacing: 0.02em;
+          padding: 2px 8px;
+          border-radius: 999px;
+          border: 1px solid currentColor;
+          white-space: nowrap;
         }
-        .cg-label {
+        .cg-risk-pill.cg-green { color: #86efac; }
+        .cg-risk-pill.cg-yellow { color: #fde047; }
+        .cg-risk-pill.cg-red { color: #fca5a5; }
+        .cg-meta-grid {
+          display: grid;
+          grid-template-columns: repeat(2, 1fr);
+          gap: 6px;
+          margin-top: 8px;
+          font-size: 11.5px;
+          color: #e5e7eb;
+        }
+        .cg-meta-item {
+          background: rgba(0, 0, 0, 0.35);
+          border: 1px solid #333333;
+          border-radius: 5px;
+          padding: 4px 6px;
+        }
+        .cg-meta-key {
+          display: block;
           font-size: 10px;
           text-transform: uppercase;
+          color: #b3b3b3;
+        }
+        .cg-meta-val {
+          font-weight: 700;
+          color: #ffffff;
+        }
+        .cg-score-split {
+          display: grid;
+          grid-template-columns: repeat(2, 1fr);
+          gap: 6px;
+          margin-top: 8px;
+        }
+        .cg-score-box {
+          background: rgba(0, 0, 0, 0.38);
+          border: 1px solid #3f3f46;
+          border-radius: 6px;
+          padding: 6px 7px;
+        }
+        .cg-score-box-val {
+          font-size: 16px;
+          font-weight: 800;
+          color: #ffffff;
+          line-height: 1.15;
+        }
+        .cg-score-box-hint {
+          font-size: 9.5px;
+          color: #d4d4d8;
+          margin-top: 2px;
+          line-height: 1.25;
+        }
+        .cg-source-note {
+          margin: 4px 0 6px;
+          font-size: 11px;
+          color: #d4d4d8;
+          line-height: 1.35;
+        }
+        .cg-obs-note {
+          margin: 3px 0 0;
+          font-size: 10.5px;
+          color: #d4d4d8;
+          line-height: 1.35;
+        }
+        .cg-assessed-note {
+          margin-top: 6px;
+          font-size: 11px;
+          color: #e5e7eb;
+        }
+        .cg-conflict-alert {
+          margin: 8px 0;
+          padding: 7px 8px;
+          border-radius: 6px;
+          border: 1px solid #eab308;
+          background: rgba(234, 179, 8, 0.14);
+          color: #fef08a;
+          font-size: 11.5px;
+          line-height: 1.35;
+        }
+        .cg-label {
+          font-size: 10.5px;
+          font-weight: 700;
+          text-transform: uppercase;
           letter-spacing: 0.05em;
-          color: #aaaaaa;
-          margin: 8px 0 4px;
+          color: #b3b3b3;
+          margin: 10px 0 5px;
+        }
+        .cg-dim {
+          border: 1px solid #2b2b2b;
+          border-radius: 6px;
+          margin-bottom: 5px;
+          background: #0d0d0d;
+          overflow: hidden;
+        }
+        .cg-dim summary {
+          list-style: none;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+          padding: 6px 8px;
+          font-size: 12px;
+          color: #ffffff;
+        }
+        .cg-dim summary::-webkit-details-marker {
+          display: none;
+        }
+        .cg-dim summary:hover {
+          background: #171717;
+        }
+        .cg-dim-name {
+          font-weight: 600;
+        }
+        .cg-dim-badge {
+          font-size: 10.5px;
+          font-weight: 700;
+          padding: 1px 6px;
+          border-radius: 999px;
+          border: 1px solid currentColor;
+          white-space: nowrap;
+        }
+        .cg-dim-badge.cg-green { color: #86efac; }
+        .cg-dim-badge.cg-yellow { color: #fde047; }
+        .cg-dim-badge.cg-red { color: #fca5a5; }
+        .cg-dim-badge.cg-not-specified { color: #d4d4d8; border-color: #52525b; }
+        .cg-dim-body {
+          padding: 6px 8px 8px;
+          border-top: 1px solid #222222;
+          font-size: 11.5px;
+          color: #e5e7eb;
+        }
+        .cg-ev-label {
+          font-size: 10.5px;
+          font-weight: 700;
+          margin-top: 5px;
+          color: #ffffff;
         }
         .cg-list {
           margin: 0;
-          padding-left: 15px;
+          padding-left: 16px;
           color: #ffffff;
+          font-size: 12px;
         }
         .cg-list li {
-          margin-bottom: 3px;
+          margin-bottom: 5px;
+        }
+        .cg-evidence {
+          margin-top: 3px;
+          padding: 4px 6px;
+          border-left: 2px solid #52525b;
+          background: #141414;
+          font-size: 11px;
+          color: #e5e7eb;
+          word-break: break-word;
+        }
+        .cg-evidence.cg-ev-risk { border-left-color: #ef4444; }
+        .cg-evidence.cg-ev-safe { border-left-color: #22c55e; }
+        .cg-dim-rec {
+          margin: 6px 0 0;
+          color: #d4d4d8;
+          font-size: 11px;
         }
         .cg-rec {
           margin: 0;
           color: #ffffff;
+          font-size: 12px;
         }
         .cg-refs-toggle {
           margin-top: 8px;
           background: transparent;
           color: #ffffff;
-          border: 1px solid #333333;
+          border: 1px solid #3f3f46;
           border-radius: 5px;
-          padding: 4px 8px;
-          font-size: 11px;
+          padding: 5px 8px;
+          font-size: 11.5px;
           cursor: pointer;
           width: 100%;
           text-align: left;
         }
         .cg-refs-toggle:hover {
-          background: #141414;
+          background: #171717;
         }
         .cg-refs {
           display: none;
           margin-top: 6px;
           padding: 6px;
-          border: 1px solid #222222;
+          border: 1px solid #262626;
           border-radius: 5px;
           font-size: 11px;
           word-break: break-all;
-          color: #dddddd;
+          color: #d4d4d8;
         }
         .cg-refs.open {
           display: block;
         }
         .cg-status {
-          color: #dddddd;
+          color: #d4d4d8;
           margin: 4px 0;
+          font-size: 11.5px;
+        }
+        .cg-disclaimer {
+          margin-top: 8px;
+          padding-top: 6px;
+          border-top: 1px solid #222222;
+          font-size: 10.5px;
+          color: #a1a1aa;
         }
         .cg-retry {
-          margin-top: 6px;
+          margin-top: 7px;
           background: #ffffff;
           color: #000000;
           border: none;
-          border-radius: 4px;
-          padding: 4px 10px;
-          font-size: 11px;
-          font-weight: 600;
+          border-radius: 5px;
+          padding: 6px 11px;
+          font-size: 11.5px;
+          font-weight: 700;
           cursor: pointer;
         }
       </style>
@@ -426,37 +635,319 @@
       return null;
     }
 
+    function formatConfidenceLabel(level) {
+      const labels = {
+        high: "High",
+        medium: "Medium",
+        low: "Low",
+        insufficient_data: "Insufficient data"
+      };
+      return labels[level] || String(level || "Unknown");
+    }
+
+    function formatSourceLabel(source) {
+      const labels = {
+        privacy_policy: "Privacy policy",
+        observed_text_fallback: "Page text (fallback)",
+        manual_text: "Manual text"
+      };
+      return labels[source] || "Unknown source";
+    }
+
+    function getScorecardVisual(scoreObj) {
+      const coveragePct = typeof scoreObj.coverage_percent === "number" ? scoreObj.coverage_percent : 0;
+      const isUnassessed = coveragePct === 0 || scoreObj.confidence_level === "insufficient_data";
+      if (isUnassessed) {
+        return {
+          colorClass: "",
+          badgeText: "",
+          isUnassessed: true
+        };
+      }
+      const color = scoreObj.scorecard_color;
+      if (color === "red") {
+        return {
+          colorClass: "cg-red",
+          badgeText: `▲ ${scoreObj.scorecard_level || "HIGH RISK"}`,
+          isUnassessed: false
+        };
+      }
+      if (color === "yellow") {
+        return {
+          colorClass: "cg-yellow",
+          badgeText: `! ${scoreObj.scorecard_level || "MEDIUM RISK"}`,
+          isUnassessed: false
+        };
+      }
+      return {
+        colorClass: "cg-green",
+        badgeText: `✓ ${scoreObj.scorecard_level || "LOW RISK"}`,
+        isUnassessed: false
+      };
+    }
+
+    function normalizeComparableUrl(raw) {
+      try {
+        const u = new URL(raw);
+        return `${u.origin}${u.pathname.replace(/\/+$/, "")}`.toLowerCase();
+      } catch {
+        return String(raw || "").trim().replace(/\/+$/, "").toLowerCase();
+      }
+    }
+
+    function getEvidenceSourceLabel(scoreSource) {
+      if (scoreSource === "privacy_policy") return "Policy excerpt";
+      if (scoreSource === "observed_text_fallback") return "Observed page text (not confirmed full policy)";
+      return "Submitted text excerpt";
+    }
+
+    function buildObservedNotes(obs) {
+      if (!obs) return [];
+      const notes = [];
+      if (obs.prechecked_boxes > 0) {
+        notes.push(`${obs.prechecked_boxes} pre-checked consent box(es) observed on page.`);
+      }
+      if (obs.missing_reject_all) {
+        notes.push("No matching 'Reject All' button observed on the banner.");
+      }
+      if (obs.forced_overlay) {
+        notes.push("Blocking consent overlay observed on the page.");
+      }
+      if (obs.third_party_scripts_count > 0) {
+        notes.push(
+          `${obs.third_party_scripts_count} third-party script(s) loaded (script presence alone does not prove data sharing).`
+        );
+      }
+      return notes;
+    }
+
+    function renderDimensionRow(dim, scoreSource) {
+      let badgeClass = "cg-not-specified";
+      let badgeText = "Not Specified";
+      if (dim.has_conflict) {
+        badgeClass = "cg-yellow";
+        badgeText = "⚠ Conflict";
+      } else if (dim.status === "detected") {
+        badgeClass = "cg-red";
+        badgeText = "▲ Risk Found";
+      } else if (dim.status === "absent_disclosed") {
+        badgeClass = "cg-green";
+        badgeText = "✓ Limited";
+      }
+
+      const subCats = Array.isArray(dim.sub_categories) ? dim.sub_categories : [];
+      const subCatsHtml = subCats.length
+        ? `<div class="cg-subcats">${subCats
+            .map((sc) => `<span class="cg-subcat-tag">${escapeHtml(sc)}</span>`)
+            .join("")}</div>`
+        : "";
+
+      const evSourceLabel = getEvidenceSourceLabel(scoreSource);
+      let evidenceHtml = "";
+      if (dim.has_conflict) {
+        const riskItems = (dim.risk_evidence || [])
+          .map((e) => `<div class="cg-evidence cg-ev-risk">&ldquo;${escapeHtml(e)}&rdquo;</div>`)
+          .join("");
+        const safeItems = (dim.safe_evidence || [])
+          .map((e) => `<div class="cg-evidence cg-ev-safe">&ldquo;${escapeHtml(e)}&rdquo;</div>`)
+          .join("");
+        evidenceHtml = `
+          <div class="cg-ev-label">Risk-indicating ${escapeHtml(evSourceLabel.toLowerCase())}:</div>
+          ${riskItems || `<div class="cg-evidence cg-ev-risk">No direct risk excerpt returned.</div>`}
+          <div class="cg-ev-label">Limiting ${escapeHtml(evSourceLabel.toLowerCase())}:</div>
+          ${safeItems || `<div class="cg-evidence cg-ev-safe">No direct limiting excerpt returned.</div>`}
+        `;
+      } else if (dim.evidence && dim.evidence.length) {
+        const evClass = dim.status === "absent_disclosed" ? "cg-ev-safe" : "cg-ev-risk";
+        evidenceHtml = `
+          <div class="cg-ev-label">${escapeHtml(evSourceLabel)}:</div>
+          ${dim.evidence
+            .map((e) => `<div class="cg-evidence ${evClass}">&ldquo;${escapeHtml(e)}&rdquo;</div>`)
+            .join("")}
+        `;
+      } else if (dim.status === "detected") {
+        evidenceHtml = `<div class="cg-evidence cg-ev-risk">No direct excerpt was returned for this category.</div>`;
+      }
+
+      const openAttr = dim.has_conflict || dim.status === "detected" ? " open" : "";
+      return `
+        <details class="cg-dim"${openAttr}>
+          <summary>
+            <span class="cg-dim-name">${escapeHtml(dim.label)}</span>
+            <span class="cg-dim-badge ${badgeClass}">${escapeHtml(badgeText)}</span>
+          </summary>
+          <div class="cg-dim-body">
+            <div>${escapeHtml(dim.explanation)}</div>
+            ${subCatsHtml}
+            ${evidenceHtml}
+            ${dim.recommendation ? `<p class="cg-dim-rec"><strong>Tip:</strong> ${escapeHtml(dim.recommendation)}</p>` : ""}
+          </div>
+        </details>
+      `;
+    }
+
     function renderResult(data, pageInfo) {
       const scoreObj = data.privacy_score || {};
-      const policyFindings = data.policy_statements?.policy_findings || [];
-      const topFindings = policyFindings.slice(0, 3);
-      const findingsHtml = topFindings.length
-        ? `<ul class="cg-list">${topFindings
-            .map((f) => `<li>${escapeHtml(f.title)}</li>`)
-            .join("")}</ul>`
-        : `<p class="cg-rec">No major policy risk clauses detected (observed: ${escapeHtml(
-            data.observed_behaviour?.third_party_scripts_count ?? 0
-          )} 3rd-party scripts).</p>`;
+      const visual = getScorecardVisual(scoreObj);
+      const coveragePct = typeof scoreObj.coverage_percent === "number" ? scoreObj.coverage_percent : 0;
+      const confidenceText = formatConfidenceLabel(scoreObj.confidence_level);
+      const scoreSource = scoreObj.score_source || "observed_text_fallback";
+      const sourceText = formatSourceLabel(scoreSource);
+      const policyExtracted = Boolean(data.policy_statements?.policy_extracted);
+      const isFallback = scoreSource === "observed_text_fallback" || !policyExtracted;
+      const dimensions = Array.isArray(scoreObj.dimensions) ? scoreObj.dimensions : [];
+      const dimensionsHtml = dimensions.length
+        ? dimensions.map((d) => renderDimensionRow(d, scoreSource)).join("")
+        : `<p class="cg-status">No category breakdown available.</p>`;
+
+      const conflictCount = Number(scoreObj.conflict_count || 0);
+      const conflictBannerHtml = conflictCount > 0
+        ? `<div class="cg-conflict-alert"><strong>⚠ ${escapeHtml(conflictCount)} Conflicting Statement(s)</strong> — Text contains both risk and limiting statements. Please review (does not prove deception).</div>`
+        : "";
+
+      const overallScoreText = `${scoreObj.risk_score ?? 0} / 100`;
+      const hasAssessedScore = typeof scoreObj.assessed_risk_score === "number";
+      const assessedScoreHtml = hasAssessedScore
+        ? `<div class="cg-score-box">
+             <span class="cg-meta-key">Assessed Score</span>
+             <div class="cg-score-box-val">${escapeHtml(scoreObj.assessed_risk_score)} / 100</div>
+             <div class="cg-score-box-hint">Disclosed items only (${escapeHtml(coveragePct)}% covered).</div>
+           </div>`
+        : "";
+
+      const extractionError = String(data.policy_statements?.extraction_error || "").trim();
+      const hasExtractionFailure = !policyExtracted && Boolean(extractionError);
+      const unassessedTitle = hasExtractionFailure
+        ? "Privacy policy could not be retrieved."
+        : policyExtracted
+        ? "Privacy policy was retrieved, but no categories could be assessed."
+        : "No privacy categories could be assessed from the available text.";
+      const unassessedDetail = hasExtractionFailure
+        ? "The policy fetch failed, so this result does not prove the policy contains no disclosures."
+        : policyExtracted
+        ? "No disclosures matched the 5 tracked categories. Missing information is not evidence of safety — please review the privacy policy directly."
+        : "Missing information is not evidence of safety. Please review the website's privacy policy directly.";
+      const unassessedErrorHtml = hasExtractionFailure
+        ? `<div class="cg-evidence cg-ev-risk" style="margin-top:6px;"><strong>Error:</strong> ${escapeHtml(extractionError)}</div>`
+        : "";
+
+      const scoreSummaryHtml = visual.isUnassessed
+        ? `<div class="cg-unassessed-card" role="status" aria-live="polite">
+             <div><strong>${escapeHtml(unassessedTitle)}</strong></div>
+             <div class="cg-obs-note" style="margin-top:4px;">${escapeHtml(unassessedDetail)}</div>
+             ${unassessedErrorHtml}
+             <div class="cg-meta-grid">
+               <div class="cg-meta-item">
+                 <span class="cg-meta-key">Coverage</span>
+                 <span class="cg-meta-val">${escapeHtml(coveragePct)}%</span>
+               </div>
+               <div class="cg-meta-item">
+                 <span class="cg-meta-key">Confidence</span>
+                 <span class="cg-meta-val">${escapeHtml(confidenceText)}</span>
+               </div>
+             </div>
+           </div>`
+        : `<div class="cg-score-card ${visual.colorClass}" role="status" aria-live="polite">
+             <div class="cg-score-row">
+               <span class="cg-score">${escapeHtml(overallScoreText)}</span>
+               <span class="cg-risk-pill ${visual.colorClass}">${escapeHtml(visual.badgeText)}</span>
+             </div>
+             <div class="cg-score-split">
+               <div class="cg-score-box">
+                 <span class="cg-meta-key">Overall Score</span>
+                 <div class="cg-score-box-val">${escapeHtml(overallScoreText)}</div>
+                 <div class="cg-score-box-hint">All 5 categories (unknown adds 0, not safe).</div>
+               </div>
+               ${assessedScoreHtml}
+             </div>
+             <div class="cg-meta-grid">
+               <div class="cg-meta-item">
+                 <span class="cg-meta-key">Coverage</span>
+                 <span class="cg-meta-val">${escapeHtml(coveragePct)}%</span>
+               </div>
+               <div class="cg-meta-item">
+                 <span class="cg-meta-key">Confidence</span>
+                 <span class="cg-meta-val">${escapeHtml(confidenceText)}</span>
+               </div>
+             </div>
+           </div>`;
+
+      // Top Findings generated directly from the 5 privacy-risk dimension results
+      const detectedDims = dimensions
+        .filter((d) => d.status === "detected")
+        .slice()
+        .sort((a, b) => Number(Boolean(b.has_conflict)) - Number(Boolean(a.has_conflict)) || (b.weight || 0) - (a.weight || 0));
+      const topDims = detectedDims.slice(0, 3);
+      const obsNotes = buildObservedNotes(data.observed_behaviour);
+      const hasActionableObs = Boolean(
+        data.observed_behaviour &&
+        (data.observed_behaviour.prechecked_boxes > 0 ||
+          data.observed_behaviour.missing_reject_all ||
+          data.observed_behaviour.forced_overlay)
+      );
+
+      let findingsHtml = "";
+      if (topDims.length > 0) {
+        const originNote = isFallback
+          ? `<p class="cg-source-note">Observation-based findings from page text — full privacy policy was not confirmed.</p>`
+          : `<p class="cg-source-note">Findings from extracted privacy policy statements.</p>`;
+        findingsHtml = `${originNote}<ul class="cg-list">${topDims
+          .map((d) => {
+            const snippet = (d.risk_evidence && d.risk_evidence[0]) || (d.evidence && d.evidence[0]) || "";
+            const tag = d.has_conflict ? " (Conflicting statements)" : "";
+            return `<li><div><strong>${escapeHtml(d.label)}</strong>${escapeHtml(tag)}</div>${
+              snippet ? `<div class="cg-evidence cg-ev-risk">&ldquo;${escapeHtml(snippet)}&rdquo;</div>` : ""
+            }</li>`;
+          })
+          .join("")}</ul>`;
+      } else if (visual.isUnassessed) {
+        if (hasActionableObs) {
+          findingsHtml = `<p class="cg-source-note">Policy disclosures were unavailable. Website observations only (not confirmed policy violations):</p>
+            <ul class="cg-list">${obsNotes.slice(0, 3).map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>`;
+        } else {
+          findingsHtml = `<p class="cg-rec">No privacy statements were available to confirm risks or safety.</p>`;
+        }
+      } else if (Number(scoreObj.unknown_count || 0) > 0) {
+        findingsHtml = `<p class="cg-rec">No risk statements were matched in disclosed items; ${escapeHtml(
+          scoreObj.unknown_count
+        )} category/categories remain unspecified (not verified safe).</p>`;
+      } else {
+        findingsHtml = `<p class="cg-rec">All 5 privacy categories were explicitly limited in the disclosed text.</p>`;
+      }
+
+      const observedSummaryHtml = obsNotes.length
+        ? `<div class="cg-label">Website Observations (Separate)</div>
+           <ul class="cg-list">${obsNotes.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>
+           <p class="cg-obs-note">Observed website behaviour is kept separate from privacy policy statements and does not prove policy violations.</p>`
+        : "";
 
       const recObj = data.recommendation || {};
       const recText = recObj.reason || "Review site privacy settings before granting consent.";
       const canApproveReject =
         recObj.can_auto_execute_on_approval && findReliableRejectButton() !== null;
 
-      const refs = [pageInfo.url];
-      if (data.policy_statements?.policy_url && data.policy_statements.policy_url !== pageInfo.url) {
-        refs.push(data.policy_statements.policy_url);
-      }
+      const rawPolicyUrl = data.policy_statements?.policy_url || "";
+      const hasDistinctPolicyUrl =
+        Boolean(policyExtracted && rawPolicyUrl) &&
+        normalizeComparableUrl(rawPolicyUrl) !== normalizeComparableUrl(pageInfo.url);
+
+      const refsHtml = hasDistinctPolicyUrl
+        ? `<div><strong>Privacy policy analysed:</strong> ${escapeHtml(rawPolicyUrl)}</div>
+           <div style="margin-top:4px;"><strong>Website scanned:</strong> ${escapeHtml(pageInfo.url)}</div>`
+        : hasExtractionFailure
+        ? `<div><strong>Website scanned:</strong> ${escapeHtml(pageInfo.url)}</div>
+           <div style="margin-top:4px;"><strong>Privacy policy analysed:</strong> Retrieval failed (${escapeHtml(extractionError)}).</div>`
+        : `<div><strong>Website scanned:</strong> ${escapeHtml(pageInfo.url)}</div>
+           <div style="margin-top:4px;"><strong>Privacy policy analysed:</strong> Not retrieved during this scan (page text analysed as fallback).</div>`;
 
       bodyEl.innerHTML = `
-        <div class="cg-score-row">
-          <span class="cg-score">${escapeHtml(scoreObj.risk_score ?? 0)} / 100</span>
-          <span class="cg-level">${escapeHtml(scoreObj.risk_level || "Low")} (${escapeHtml(
-            scoreObj.score_label || "Prototype Estimate"
-          )})</span>
-        </div>
+        ${scoreSummaryHtml}
+        ${conflictBannerHtml}
         <div class="cg-label">Top Findings</div>
         ${findingsHtml}
+        <div class="cg-label">5 Privacy Risk Categories</div>
+        ${dimensionsHtml}
+        ${observedSummaryHtml}
         <div class="cg-label">Recommendation</div>
         <p class="cg-rec">${escapeHtml(recText)}</p>
         ${
@@ -469,8 +960,10 @@
         <div id="cg-action-status" class="cg-status"></div>
         <button class="cg-refs-toggle" id="cg-refs-toggle" aria-expanded="false">&#9656; Source References</button>
         <div class="cg-refs" id="cg-refs">
-          ${refs.map((r) => `<div>${escapeHtml(r)}</div>`).join("")}
+          ${refsHtml}
+          <div style="margin-top:4px;"><strong>Source type:</strong> ${escapeHtml(sourceText)}</div>
         </div>
+        <div class="cg-disclaimer">${escapeHtml(scoreObj.score_label || "Prototype Estimate")} &bull; Not legal advice.</div>
       `;
 
       const approveBtn = shadow.getElementById("cg-approve-reject-btn");

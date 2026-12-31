@@ -223,11 +223,28 @@ def extract_readable_policy(html: str, source_url: str) -> dict[str, Any]:
     }
 
 
+def _get_with_timeout_retry(
+    http: httpx.Client,
+    url: str,
+    retries: int = 1,
+) -> httpx.Response:
+    """Fetch a URL, retrying strictly on timeout exceptions up to `retries` times."""
+    for attempt in range(retries + 1):
+        try:
+            response = http.get(url)
+            response.raise_for_status()
+            return response
+        except httpx.TimeoutException:
+            if attempt >= retries:
+                raise
+    raise AssertionError("Unreachable timeout retry state")
+
+
 def fetch_and_extract_policy(
     url: str,
     page_html: str | None = None,
     policy_url: str | None = None,
-    timeout: float = 10.0,
+    timeout: float = 20.0,
     client: httpx.Client | None = None,
 ) -> dict[str, Any]:
     """Locate the privacy policy link (if needed), fetch it, and extract readable text."""
@@ -254,8 +271,7 @@ def fetch_and_extract_policy(
                 target_policy_url = find_privacy_policy_link(page_html, url)
             else:
                 try:
-                    home_res = http.get(url)
-                    home_res.raise_for_status()
+                    home_res = _get_with_timeout_retry(http, url, retries=1)
                     target_policy_url = find_privacy_policy_link(home_res.text, str(home_res.url))
                 except httpx.HTTPError as exc:
                     return {
@@ -280,8 +296,7 @@ def fetch_and_extract_policy(
             }
 
         try:
-            policy_res = http.get(target_policy_url)
-            policy_res.raise_for_status()
+            policy_res = _get_with_timeout_retry(http, target_policy_url, retries=1)
         except httpx.HTTPError as exc:
             return {
                 "success": False,
