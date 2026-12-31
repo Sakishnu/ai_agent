@@ -124,3 +124,7 @@ def test_phase3_scorecard_ui_contracts_and_accessibility():
         assert "Privacy policy was retrieved, but no categories could be assessed." in src
         assert "does not prove the policy contains no disclosures" in src
         assert "Retrieval failed" in src
+
+        # Phase 4.1: clearly distinguish detected risk actions from missing-disclosure checks
+        assert "Action:" in src
+        assert "Verify (Missing Disclosure):" in src

@@ -410,3 +410,75 @@ def test_service_provider_on_behalf_context_recognition():
     assert bare_dim.status == "detected"
     assert "Service-provider processing" not in bare_dim.sub_categories
     assert "General third-party / partner sharing" in bare_dim.sub_categories
+
+
+def test_context_aware_recommendations_all_five_categories():
+    # 1. Advertising tracking
+    ad_res = score_privacy_policy("We use cross-site tracking and retargeting for personalized ads.")
+    ad_dim = next(d for d in ad_res.dimensions if d.dimension == "advertising_tracking")
+    assert "cross-site tracking" in ad_dim.recommendation.lower()
+    assert "personalized or targeted advertising" in ad_dim.recommendation.lower()
+    assert "advertising and cookie preferences" in ad_dim.recommendation.lower()
+
+    # 2. Third-party sharing (service-provider only, reward only, ad/sale, and combined sp+reward)
+    sp_res = score_privacy_policy("We share logs with third-party cloud hosting providers.")
+    sp_dim = next(d for d in sp_res.dimensions if d.dimension == "third_party_sharing")
+    assert "not the same as selling" in sp_dim.recommendation.lower()
+    assert "do not sell" not in sp_dim.recommendation.lower()
+
+    rw_res = score_privacy_policy("We share details with third-party offer partners for reward fulfilment.")
+    rw_dim = next(d for d in rw_res.dimensions if d.dimension == "third_party_sharing")
+    assert "reward partners" in rw_dim.recommendation.lower()
+    assert "not the same as selling" not in rw_dim.recommendation.lower()
+
+    combo_res = score_privacy_policy(
+        "Data shared with Example may be processed where a third party engaged by Example "
+        "may process the data on Example's behalf. "
+        "When you win a reward, Example may share your data with a third party for reward fulfilment."
+    )
+    combo_dim = next(d for d in combo_res.dimensions if d.dimension == "third_party_sharing")
+    assert "service providers" in combo_dim.recommendation.lower()
+    assert "reward partners" in combo_dim.recommendation.lower()
+    assert "do not sell" not in combo_dim.recommendation.lower()
+
+    sale_res = score_privacy_policy("We sell your personal data to advertisers.")
+    sale_dim = next(d for d in sale_res.dimensions if d.dimension == "third_party_sharing")
+    assert "do not sell or share" in sale_dim.recommendation.lower()
+
+    # 3. Sensitive data collection
+    sens_res = score_privacy_policy("We collect biometric identifiers and health information.")
+    sens_dim = next(d for d in sens_res.dimensions if d.dimension == "sensitive_data_collection")
+    assert "biometric" in sens_dim.recommendation.lower()
+    assert "health" in sens_dim.recommendation.lower()
+    assert "strictly necessary" in sens_dim.recommendation.lower()
+
+    # 4. Location collection (functional vs continuous/background)
+    func_res = score_privacy_policy("We collect location data to find nearby boarding points.")
+    func_dim = next(d for d in func_res.dimensions if d.dimension == "location_collection")
+    assert "active features" in func_dim.recommendation.lower()
+    assert "background tracking" not in func_dim.recommendation.lower()
+
+    cont_res = score_privacy_policy("We collect GPS location continuously in the background.")
+    cont_dim = next(d for d in cont_res.dimensions if d.dimension == "location_collection")
+    assert "background tracking" in cont_dim.recommendation.lower()
+    assert "while using the app" in cont_dim.recommendation.lower()
+
+    # 5. Unclear data retention
+    ret_res = score_privacy_policy("We retain your personal data indefinitely and even after account deleted.")
+    ret_dim = next(d for d in ret_res.dimensions if d.dimension == "unclear_retention")
+    assert "indefinitely" in ret_dim.recommendation.lower()
+    assert "account deletion" in ret_dim.recommendation.lower()
+    assert "deletion and account-removal policies" in ret_dim.recommendation.lower()
+
+
+def test_unknown_category_recommendations_never_misleading():
+    res = score_privacy_policy("Welcome to our service.")
+    assert res.unknown_count == 5
+    for dim in res.dimensions:
+        rec = dim.recommendation.lower()
+        assert dim.status == "unknown"
+        assert "not provide enough information" in rec
+        assert "neither safe nor risky" in rec
+        assert any(word in rec for word in ("verify", "check"))
+        assert "safe to share" not in rec
+        assert "no risk found" not in rec

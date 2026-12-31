@@ -619,6 +619,10 @@ textarea:focus,
   color: #34d399;
 }
 
+.finding-rec.rec-verify {
+  color: #e2e8f0;
+}
+
 .stats-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

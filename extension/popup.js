@@ -178,6 +178,15 @@ function renderDimensionCard(dim, scoreSource) {
     evidenceHtml = `<div class="finding-evidence ev-risk">No direct excerpt was returned for this category.</div>`;
   }
 
+  const recLabel = dim.has_conflict
+    ? "Review:"
+    : dim.status === "detected"
+    ? "Action:"
+    : dim.status === "unknown"
+    ? "Verify (Missing Disclosure):"
+    : "Note:";
+  const recClass = dim.status === "unknown" ? "finding-rec rec-verify" : "finding-rec";
+
   return `
     <div class="dim-card">
       <div class="dim-header">
@@ -187,7 +196,7 @@ function renderDimensionCard(dim, scoreSource) {
       <p class="finding-desc">${escapeHtml(dim.explanation)}</p>
       ${subCatsHtml}
       ${evidenceHtml}
-      ${dim.recommendation ? `<div class="finding-rec">Tip: ${escapeHtml(dim.recommendation)}</div>` : ""}
+      ${dim.recommendation ? `<div class="${recClass}"><strong>${escapeHtml(recLabel)}</strong> ${escapeHtml(dim.recommendation)}</div>` : ""}
     </div>
   `;
 }

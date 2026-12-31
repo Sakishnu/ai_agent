@@ -769,6 +769,13 @@
         evidenceHtml = `<div class="cg-evidence cg-ev-risk">No direct excerpt was returned for this category.</div>`;
       }
 
+      const recLabel = dim.has_conflict
+        ? "Review:"
+        : dim.status === "detected"
+        ? "Action:"
+        : dim.status === "unknown"
+        ? "Verify (Missing Disclosure):"
+        : "Note:";
       const openAttr = dim.has_conflict || dim.status === "detected" ? " open" : "";
       return `
         <details class="cg-dim"${openAttr}>
@@ -780,7 +787,7 @@
             <div>${escapeHtml(dim.explanation)}</div>
             ${subCatsHtml}
             ${evidenceHtml}
-            ${dim.recommendation ? `<p class="cg-dim-rec"><strong>Tip:</strong> ${escapeHtml(dim.recommendation)}</p>` : ""}
+            ${dim.recommendation ? `<p class="cg-dim-rec"><strong>${escapeHtml(recLabel)}</strong> ${escapeHtml(dim.recommendation)}</p>` : ""}
           </div>
         </details>
       `;

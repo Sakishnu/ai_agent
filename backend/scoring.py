@@ -55,10 +55,10 @@ DIMENSION_SPECS: list[dict[str, Any]] = [
         ],
         "unknown_reason": "No clear statement about advertising tracking or personalized ads was found.",
         "recommendations": {
-            "detected": "Reject marketing or advertising cookies and consider enabling Global Privacy Control (GPC).",
-            "conflict": "Review the site's cookie preferences carefully because advertising disclosures conflict.",
-            "absent_disclosed": "Advertising tracking appears limited based on the policy text; keep settings on essential-only.",
-            "unknown": "Check the cookie banner or privacy settings manually to confirm whether ad tracking is used.",
+            "detected": "Advertising or personalized tracking is mentioned. Review cookie and ad preferences to disable non-essential tracking.",
+            "conflict": "Disclosures about advertising tracking conflict. Check cookie and ad preferences to confirm what is active.",
+            "absent_disclosed": "Advertising tracking appears limited in the policy text. Keep cookie settings on essential-only.",
+            "unknown": "The policy does not provide enough information about advertising tracking (neither safe nor risky). Check cookie or ad settings manually to verify.",
         },
     },
     {
@@ -77,10 +77,10 @@ DIMENSION_SPECS: list[dict[str, Any]] = [
         ],
         "unknown_reason": "No clear disclosure about third-party data sharing or selling was found.",
         "recommendations": {
-            "detected": "Look for a 'Do Not Sell or Share My Personal Information' control or reject non-essential sharing.",
-            "conflict": "Read the sharing section closely because some statements restrict sharing while others allow it.",
-            "absent_disclosed": "Policy text limits selling or sharing personal data; still check partner toggles if prompted.",
-            "unknown": "Confirm in the site's privacy controls whether personal data is shared with partners or advertisers.",
+            "detected": "Third-party data sharing is mentioned without a clear purpose. Review privacy controls and opt out of non-essential sharing.",
+            "conflict": "Statements about third-party sharing conflict. Read the sharing section carefully and review partner settings.",
+            "absent_disclosed": "Policy text limits selling or sharing personal data. Still review partner toggles if prompted.",
+            "unknown": "The policy does not provide enough information about third-party data sharing (neither safe nor risky). Check privacy settings or the full policy to verify.",
         },
     },
     {
@@ -104,10 +104,10 @@ DIMENSION_SPECS: list[dict[str, Any]] = [
         ],
         "unknown_reason": "No mention of whether sensitive data (e.g., biometrics, health, financial) is collected.",
         "recommendations": {
-            "detected": "Share sensitive personal information only if strictly necessary for the service you want to use.",
-            "conflict": "Check which specific sensitive data categories are excluded and which may still be collected.",
-            "absent_disclosed": "Policy states sensitive data is not collected; avoid submitting unnecessary sensitive details.",
-            "unknown": "Verify before entering health, biometric, or financial details, as the policy does not specify.",
+            "detected": "Sensitive personal information is mentioned. Check why it is needed and share it only if strictly necessary.",
+            "conflict": "Statements about sensitive data conflict. Verify which sensitive categories are excluded or collected before sharing.",
+            "absent_disclosed": "Policy states sensitive data is not collected. Avoid submitting unnecessary sensitive details.",
+            "unknown": "The policy does not provide enough information about sensitive data collection (neither safe nor risky). Verify before entering health, biometric, or financial details.",
         },
     },
     {
@@ -127,10 +127,10 @@ DIMENSION_SPECS: list[dict[str, Any]] = [
         ],
         "unknown_reason": "No statement regarding GPS or precise location collection was found.",
         "recommendations": {
-            "detected": "Deny browser or device location permission unless the service clearly requires it.",
-            "conflict": "Review browser location permissions because policy statements about location appear mixed.",
-            "absent_disclosed": "Policy states location data is not collected; keep device location permission off if unused.",
-            "unknown": "Check your browser permission prompt before allowing location access.",
+            "detected": "Location collection is mentioned. Allow location access only when necessary for the feature you want to use.",
+            "conflict": "Statements about location collection conflict. Review browser or device location permissions before allowing access.",
+            "absent_disclosed": "Policy states location data is not collected. Keep device location permission off if unused.",
+            "unknown": "The policy does not provide enough information about location collection (neither safe nor risky). Check browser or device permission prompts to verify.",
         },
     },
     {
@@ -150,10 +150,10 @@ DIMENSION_SPECS: list[dict[str, Any]] = [
         ],
         "unknown_reason": "No data retention timeframe or deletion schedule was found.",
         "recommendations": {
-            "detected": "Check account deletion options and consider requesting data erasure when you stop using the site.",
-            "conflict": "Check which data types have fixed deletion schedules and which may be kept longer.",
+            "detected": "The policy does not set a clear deletion timeframe for your data. Check account deletion and data-removal options.",
+            "conflict": "Statements about retention timeframes conflict. Check which data is deleted on a schedule and which may be kept longer.",
             "absent_disclosed": "A concrete retention or deletion timeframe is stated in the policy text.",
-            "unknown": "Look for a deletion or retention section before creating an account or storing personal data.",
+            "unknown": "The policy does not provide enough information about data retention (neither safe nor risky). Check the deletion or account-removal policy before signing up.",
         },
     },
 ]
@@ -325,15 +325,45 @@ def _deduplicate_snippets(snippets: list[str], limit: int | None = None) -> list
     return unique[:limit] if limit is not None else unique
 
 
+SENSITIVE_TYPE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\b(biometric(?:s| data| information| identifiers)?|facial recognition|voiceprint)\b", re.I), "biometric"),
+    (re.compile(r"\bhealth (data|information|records)\b", re.I), "health"),
+    (re.compile(r"\bgenetic (data|information)\b", re.I), "genetic"),
+    (re.compile(r"\bfinancial account\b", re.I), "financial account"),
+    (re.compile(r"\bsocial security number\b", re.I), "Social Security number"),
+    (re.compile(r"\bracial or ethnic origin\b", re.I), "racial or ethnic origin"),
+    (re.compile(r"\bpolitical opinions\b", re.I), "political opinions"),
+    (re.compile(r"\breligious beliefs\b", re.I), "religious beliefs"),
+]
+
+
 def _classify_dimension_context(
     key: str,
     risk_matches: list[str],
     default_explanation: str,
     default_recommendation: str,
 ) -> tuple[list[str], str, str]:
-    """Add evidence-grounded sub-categories and nuanced explanations without altering weights."""
+    """Add evidence-grounded sub-categories, explanations, and recommendations without altering weights."""
     combined = " ".join(risk_matches)
     sub_categories: list[str] = []
+
+    if key == "advertising_tracking":
+        details: list[str] = []
+        if re.search(r"cross[- ]site tracking", combined, re.I):
+            details.append("cross-site tracking")
+        if re.search(r"personalized (ads|advertising)|targeted advertising|ad targeting|behavioral (advertising|profiling)", combined, re.I):
+            details.append("personalized or targeted advertising")
+        if re.search(r"retargeting", combined, re.I):
+            details.append("retargeting")
+        if re.search(r"advertising cookies", combined, re.I):
+            details.append("advertising cookies")
+        if details:
+            rec = (
+                f"Detected {', '.join(details)}. Review advertising and cookie preferences "
+                "to turn off non-essential tracking (or enable Global Privacy Control)."
+            )
+            return sub_categories, default_explanation, rec
+        return sub_categories, default_explanation, default_recommendation
 
     if key == "third_party_sharing":
         has_ad = SHARING_ADVERTISING_PATTERN.search(combined) is not None
@@ -350,27 +380,36 @@ def _classify_dimension_context(
             sub_categories.append("General third-party / partner sharing")
 
         parts = []
+        rec_parts = []
         if has_ad:
             parts.append("selling personal information or sharing with advertisers/marketing partners")
+            rec_parts.append("Look for a 'Do Not Sell or Share' option or reject advertising sharing.")
         if has_reward:
             parts.append("sharing for reward fulfilment or a stated redemption purpose")
+            rec_parts.append("Personal information may be shared with reward partners to deliver rewards you claim; check if participation is optional.")
         if has_sp:
             parts.append("third-party service-provider processing (not automatically the same as selling data)")
+            rec_parts.append("Service providers process data to help run the site — this is not the same as selling data.")
         if not parts:
             parts.append("sharing personal data with third parties or partners (specific purpose not clearly specified)")
 
         explanation = (
             f"{default_explanation} Context identified from excerpts: {'; '.join(parts)}."
         )
-        if has_ad:
-            rec = "Look for a 'Do Not Sell or Share My Personal Information' control or reject advertising sharing."
-        elif has_sp and not has_reward:
-            rec = "Service-provider processing is common to operate websites; review which providers receive data and whether opt-outs apply."
-        elif has_reward:
-            rec = "Check which details are required for reward fulfilment and whether participation is optional."
-        else:
-            rec = default_recommendation
+        rec = " ".join(rec_parts) if rec_parts else default_recommendation
         return sub_categories, explanation, rec
+
+    if key == "sensitive_data_collection":
+        found_types = [
+            label for pat, label in SENSITIVE_TYPE_PATTERNS if pat.search(combined)
+        ]
+        if found_types:
+            rec = (
+                f"Sensitive data mentioned: {', '.join(found_types)}. "
+                "Review why it is needed and provide it only if strictly necessary."
+            )
+            return sub_categories, default_explanation, rec
+        return sub_categories, default_explanation, default_recommendation
 
     if key == "location_collection":
         has_func = LOCATION_FUNCTIONAL_PATTERN.search(combined) is not None
@@ -387,6 +426,7 @@ def _classify_dimension_context(
             sub_categories.append("Location collection (purpose not specified)")
 
         parts = []
+        rec_parts = []
         if has_func:
             parts.append("functional location usage (such as finding boarding points, stops, or nearby services — not treated as malicious or excessive by itself)")
         if has_cont:
@@ -400,12 +440,30 @@ def _classify_dimension_context(
             f"{default_explanation} Context identified from excerpts: {'; '.join(parts)}."
         )
         if has_cont or has_tp:
-            rec = "Restrict location permission to 'While Using the App' or deny it unless required, since background tracking or third-party sharing is mentioned."
+            rec_parts.append("Background tracking or third-party location sharing is mentioned — set permission to 'While Using the App' or deny it unless necessary.")
+            if has_func:
+                rec_parts.append("You can allow access only while using location features.")
         elif has_func:
-            rec = "Allow location access only while actively using location-based features (e.g., finding nearby boarding points), or enter locations manually."
+            rec_parts.append("Location appears to be used for active features (e.g., finding nearby boarding points). Allow access only when needed, or enter locations manually.")
         else:
-            rec = default_recommendation
-        return sub_categories, explanation, rec
+            rec_parts.append(default_recommendation)
+        return sub_categories, explanation, " ".join(rec_parts)
+
+    if key == "unclear_retention":
+        reasons: list[str] = []
+        if re.search(r"indefinitely|unlimited (retention )?period", combined, re.I):
+            reasons.append("data may be kept indefinitely or without a set time limit")
+        if re.search(r"for as long as (we deem )?necessary", combined, re.I):
+            reasons.append("no specific retention period is stated beyond 'as long as necessary'")
+        if re.search(r"even after[^.!?\n]{0,80}\baccount[^.!?\n]{0,40}\b(deleted|closed)", combined, re.I):
+            reasons.append("data may be retained even after account deletion or closure")
+        if reasons:
+            rec = (
+                f"Unclear retention ({'; '.join(reasons)}). "
+                "Check deletion and account-removal policies before storing personal data."
+            )
+            return sub_categories, default_explanation, rec
+        return sub_categories, default_explanation, default_recommendation
 
     return sub_categories, default_explanation, default_recommendation
 
