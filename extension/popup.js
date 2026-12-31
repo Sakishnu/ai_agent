@@ -107,7 +107,7 @@ async function analyzePayload(payload, targetContainer, updateBadge = false) {
     const data = await res.json();
     renderAnalysis(targetContainer, data);
 
-    if (updateBadge && chrome?.runtime?.sendMessage) {
+    if (updateBadge && typeof data.risk_score === "number" && chrome?.runtime?.sendMessage) {
       chrome.runtime.sendMessage({
         type: "UPDATE_BADGE",
         risk_score: data.risk_score,
@@ -122,6 +122,61 @@ async function analyzePayload(payload, targetContainer, updateBadge = false) {
       </div>
     `;
   }
+}
+
+function computeMetrics(scoreObj) {
+  const overallScore = Math.max(0, Math.min(100, Number(scoreObj.risk_score ?? 0)));
+  const dims = scoreObj.dimensions || [];
+  const assessed = dims.filter((d) => d.status !== "unknown");
+  const assessedWeight = assessed.reduce((sum, d) => sum + (d.weight || 0), 0);
+  const earnedWeight = Number(scoreObj.earned_weight ?? 0);
+  const assessedScore = assessedWeight > 0 ? Math.min(100, Math.round((earnedWeight / assessedWeight) * 100)) : 0;
+  const coveragePct = dims.length > 0 ? Math.round((assessed.length / dims.length) * 100) : 0;
+  const confidence = coveragePct >= 80 ? "High" : coveragePct >= 40 ? "Medium" : "Low";
+  return { overallScore, assessedScore, coveragePct, confidence };
+}
+
+function renderAgentPopupResult(container, data) {
+  const scoreObj = data.privacy_score || {};
+  const level = scoreObj.risk_level || "Low";
+  const levelLower = level.toLowerCase();
+  const boxRiskClass =
+    levelLower === "critical" || levelLower === "high"
+      ? "risk-high"
+      : levelLower === "medium"
+      ? "risk-medium"
+      : "risk-low";
+  const pillClass = levelClass(level === "Critical" ? "high" : level);
+  const m = computeMetrics(scoreObj);
+
+  container.innerHTML = `
+    <div class="agent-score-box ${boxRiskClass}">
+      <div class="agent-score-top">
+        <span class="agent-big-score">${escapeHtml(m.overallScore)} / 100</span>
+        <span class="severity-tag ${pillClass}">! ${escapeHtml(level)} RISK</span>
+      </div>
+      <div class="agent-metrics-grid">
+        <div class="agent-metric">
+          <div class="agent-metric-lbl">Overall Score</div>
+          <div class="agent-metric-val">${escapeHtml(m.overallScore)} / 100</div>
+          <div class="agent-metric-sub">All 5 categories (unknown adds 0, not safe).</div>
+        </div>
+        <div class="agent-metric">
+          <div class="agent-metric-lbl">Assessed Score</div>
+          <div class="agent-metric-val">${escapeHtml(m.assessedScore)} / 100</div>
+          <div class="agent-metric-sub">Disclosed items only (${escapeHtml(m.coveragePct)}% covered).</div>
+        </div>
+        <div class="agent-metric">
+          <div class="agent-metric-lbl">Coverage</div>
+          <div class="agent-metric-val">${escapeHtml(m.coveragePct)}%</div>
+        </div>
+        <div class="agent-metric">
+          <div class="agent-metric-lbl">Confidence</div>
+          <div class="agent-metric-val">${escapeHtml(m.confidence)}</div>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 async function scanActiveTab() {
@@ -140,7 +195,6 @@ async function scanActiveTab() {
     try {
       response = await chrome.tabs.sendMessage(tab.id, { type: "SCAN_PAGE" });
     } catch {
-      // Inject content script if the tab was open before extension reload
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         files: ["content.js"]
@@ -152,7 +206,42 @@ async function scanActiveTab() {
       throw new Error(response?.error || "Failed to read page DOM");
     }
 
-    await analyzePayload(response.data, scanResultEl, true);
+    const pageInfo = response.data;
+    scanResultEl.innerHTML = `<div class="empty-state">Running ConsentGuard AI agent...</div>`;
+    const res = await fetch(`${API_BASE}/api/agent/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url: pageInfo.url,
+        page_title: pageInfo.page_title,
+        observed_text: pageInfo.text,
+        signals: pageInfo.signals,
+        privacy_policy_url: pageInfo.privacy_policy_url,
+        banner_action_available: pageInfo.banner_action_available
+      })
+    });
+    if (!res.ok) {
+      throw new Error(`API returned status ${res.status}`);
+    }
+    const agentData = await res.json();
+    renderAgentPopupResult(scanResultEl, agentData);
+
+    const score = agentData?.privacy_score?.risk_score;
+    const level = agentData?.privacy_score?.risk_level;
+    if (typeof score === "number" && chrome?.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({
+        type: "UPDATE_BADGE",
+        risk_score: score,
+        risk_level: level
+      });
+    }
+    if (pageInfo.text.trim() || pageInfo.signals.consent_banner_detected) {
+      fetch(`${API_BASE}/api/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pageInfo)
+      }).catch(() => {});
+    }
   } catch (err) {
     scanResultEl.innerHTML = `<div class="error-box">Scan failed: ${escapeHtml(err.message)}</div>`;
   } finally {
@@ -192,19 +281,65 @@ async function loadHistory() {
       return;
     }
 
+    const itemsById = new Map(hist.items.map((item) => [String(item.id), item]));
+
     historyListEl.innerHTML = hist.items
       .map(
         (item) => `
       <div class="history-item">
-        <div class="history-meta">
-          <div class="history-domain">${escapeHtml(item.domain)}</div>
-          <div class="history-date">${escapeHtml(new Date(item.created_at).toLocaleString())}</div>
+        <div class="history-row">
+          <div class="history-meta">
+            <div class="history-domain">${escapeHtml(item.domain)}</div>
+            <div class="history-date">${escapeHtml(new Date(item.created_at).toLocaleString())}</div>
+          </div>
+          <span class="severity-tag ${levelClass(item.risk_level)}">${escapeHtml(item.risk_score)} ${escapeHtml(item.risk_level)}</span>
+          <button class="btn btn-secondary btn-sm view-item-btn" data-id="${escapeHtml(item.id)}" title="View Past Score" aria-label="View Past Score">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+          <button class="btn btn-secondary btn-sm delete-item-btn" data-id="${escapeHtml(item.id)}">Del</button>
         </div>
-        <span class="severity-tag ${levelClass(item.risk_level)}">${escapeHtml(item.risk_score)} ${escapeHtml(item.risk_level)}</span>
-        <button class="btn btn-secondary btn-sm delete-item-btn" data-id="${escapeHtml(item.id)}">Del</button>
+        <div class="history-detail" id="history-detail-${escapeHtml(item.id)}" style="display:none;"></div>
       </div>`
       )
       .join("");
+
+    historyListEl.querySelectorAll(".view-item-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-id");
+        const detailEl = document.getElementById(`history-detail-${id}`);
+        const item = itemsById.get(String(id));
+        if (!detailEl || !item) return;
+
+        const isVisible = detailEl.style.display !== "none";
+        if (isVisible) {
+          detailEl.style.display = "none";
+          return;
+        }
+
+        const findings = item.findings || [];
+        const findingsHtml = findings.length
+          ? findings
+              .slice(0, 4)
+              .map(
+                (f) => `<div style="margin-top:4px;">&bull; <strong>${escapeHtml(f.title)}</strong> (${escapeHtml(f.severity)})</div>`
+              )
+              .join("")
+          : `<div style="margin-top:4px;color:var(--muted);">No risky clauses recorded.</div>`;
+
+        detailEl.innerHTML = `
+          <div class="history-detail-head">
+            <span>Past Score: ${escapeHtml(item.risk_score)} / 100 (${escapeHtml(item.risk_level)})</span>
+          </div>
+          <div style="color:var(--muted);margin-bottom:4px;word-break:break-all;">${escapeHtml(item.url)}</div>
+          <div>${escapeHtml(item.summary)}</div>
+          ${findingsHtml}
+        `;
+        detailEl.style.display = "block";
+      });
+    });
 
     historyListEl.querySelectorAll(".delete-item-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -329,13 +464,58 @@ extractPolicyBtn.addEventListener("click", extractPolicyForActiveTab);
 
 analyzeTextBtn.addEventListener("click", async () => {
   const text = manualTextEl.value.trim();
-  if (!text) {
-    manualResultEl.innerHTML = `<div class="empty-state">Please paste some consent or privacy policy text first.</div>`;
+  const domainInput = manualUrlEl.value.trim();
+
+  if (!text && !domainInput) {
+    manualResultEl.innerHTML = `<div class="empty-state">Please paste policy text or enter a URL (http:// or https://).</div>`;
     return;
   }
-  const domainInput = manualUrlEl.value.trim();
-  const url = domainInput ? (domainInput.includes("://") ? domainInput : `https://${domainInput}`) : "https://manual-input.local";
-  await analyzePayload({ url, page_title: "Manual Text Analysis", text }, manualResultEl, false);
+
+  const url = domainInput
+    ? /^https?:\/\//i.test(domainInput)
+      ? domainInput
+      : `https://${domainInput}`
+    : "https://manual-input.local";
+
+  analyzeTextBtn.disabled = true;
+  manualResultEl.innerHTML = `<div class="empty-state">Analyzing...</div>`;
+
+  try {
+    if (!text && domainInput) {
+      const res = await fetch(`${API_BASE}/api/agent/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url,
+          page_title: "Manual URL Analysis",
+          observed_text: "",
+          banner_action_available: "unknown"
+        })
+      });
+      if (!res.ok) throw new Error(`API returned status ${res.status}`);
+      const agentData = await res.json();
+      renderAgentPopupResult(manualResultEl, agentData);
+    } else {
+      const scoreRes = await fetch(`${API_BASE}/api/score`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text })
+      });
+      if (!scoreRes.ok) throw new Error(`API returned status ${scoreRes.status}`);
+      const scoreData = await scoreRes.json();
+      renderAgentPopupResult(manualResultEl, { privacy_score: scoreData });
+
+      fetch(`${API_BASE}/api/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, page_title: "Manual Text Analysis", text })
+      }).catch(() => {});
+    }
+  } catch (err) {
+    manualResultEl.innerHTML = `<div class="error-box">Analysis failed: ${escapeHtml(err.message)}</div>`;
+  } finally {
+    analyzeTextBtn.disabled = false;
+  }
 });
 
 refreshHistoryBtn.addEventListener("click", loadHistory);
