@@ -408,6 +408,35 @@
           fill: glow
         });
         break;
+      case "dragging":
+        eyeNodes.push(
+          svgEl("path", {
+            d: "M37 41.5l7.5 4.2-7.5 4.2",
+            stroke: glow,
+            "stroke-width": 3,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+            fill: "none"
+          }),
+          svgEl("path", {
+            d: "M63 41.5l-7.5 4.2 7.5 4.2",
+            stroke: glow,
+            "stroke-width": 3,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+            fill: "none"
+          })
+        );
+        mouthNodes.push(
+          svgEl("path", {
+            d: "M44 55.5c2 3.2 4 3.2 6 0s4-3.2 6 0",
+            stroke: glow,
+            "stroke-width": 2.6,
+            "stroke-linecap": "round",
+            fill: "none"
+          })
+        );
+        break;
     }
 
     return svgEl(
@@ -961,6 +990,13 @@
       cursor: grabbing;
       transition: none;
     }
+    .cg-dock.cg-bot-dragging .cg-bubble,
+    .cg-dock.cg-bot-dragging .cg-panel,
+    .cg-dock.cg-bot-dragging .cg-bot-close {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
     .cg-bot-close {
       position: absolute;
       top: -4px;
@@ -1275,6 +1311,7 @@
     (document.body || document.documentElement).appendChild(host);
 
     let lastRiskScore = null;
+    let lastEmotion = "curious";
     let isClosingBot = false;
 
     // --- Draggable bot logic (independent of click & close) ---
@@ -1327,6 +1364,9 @@
         host.style.right = "auto";
         host.style.bottom = "auto";
         robotBtn.classList.add("dragging");
+        dock.classList.add("cg-bot-dragging");
+        clearEl(robotAvatar);
+        robotAvatar.appendChild(buildRobotSvgNode("dragging"));
       }
       const next = clampHostToViewport(hostStartLeft + dx, hostStartTop + dy);
       host.style.left = `${next.left}px`;
@@ -1341,7 +1381,10 @@
         // Ignore if pointer capture was already released
       }
       robotBtn.classList.remove("dragging");
+      dock.classList.remove("cg-bot-dragging");
       if (hasMovedDuringDrag) {
+        clearEl(robotAvatar);
+        robotAvatar.appendChild(buildRobotSvgNode(lastEmotion));
         suppressNextRobotClick = true;
         setTimeout(() => {
           suppressNextRobotClick = false;
@@ -1407,11 +1450,14 @@
     });
 
     function updateRobotState(score, emotion, labelText, messageText) {
+      lastEmotion = emotion;
       panel.setAttribute("data-emotion", emotion);
       robotBtn.setAttribute("data-emotion", emotion);
       bubble.setAttribute("data-emotion", emotion);
-      clearEl(robotAvatar);
-      robotAvatar.appendChild(buildRobotSvgNode(emotion));
+      if (!hasMovedDuringDrag) {
+        clearEl(robotAvatar);
+        robotAvatar.appendChild(buildRobotSvgNode(emotion));
+      }
       robotPill.textContent = typeof score === "number" ? `${score}%` : "!";
       bubbleScore.textContent = labelText;
       bubbleText.textContent = messageText;
