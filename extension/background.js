@@ -2,6 +2,9 @@
 
 const API_BASE = "http://127.0.0.1:8000";
 
+const DEFAULT_BADGE_BG = "#0b1324"; // Dark navy
+const BADGE_TEXT_COLOR = "#ffffff"; // White text
+
 const SCORECARD_COLORS = {
   green: "#16a34a",
   yellow: "#ca8a04",
@@ -15,39 +18,144 @@ const LEGACY_LEVEL_COLORS = {
   Critical: SCORECARD_COLORS.red
 };
 
-function updateActionBadge({ score, level, scorecardColor, confidenceLevel, tabId }) {
-  let color = SCORECARD_COLORS.green;
-  let text = "";
+function clearActionBadge(tabId) {
+  const opts = tabId ? { text: "", tabId } : { text: "" };
+  chrome.action.setBadgeText(opts);
+}
 
-  if (confidenceLevel === "insufficient_data") {
-    // Do not display a fourth risk badge colour or misleading Low Risk badge when unassessed
-    text = "";
-  } else {
-    color = SCORECARD_COLORS[scorecardColor] || LEGACY_LEVEL_COLORS[level] || "";
-    text = typeof score === "number" && color ? String(score) : "";
+function setRiskBadge(score, level, tabId, scorecardColor, confidenceLevel) {
+  // Never show a grey risk badge or misleading Low Risk badge when unassessed
+  if (confidenceLevel === "insufficient_data" || typeof score !== "number" || Number.isNaN(score)) {
+    clearActionBadge(tabId);
+    return;
   }
 
-  const opts = tabId ? { text, tabId } : { text };
-  chrome.action.setBadgeText(opts);
-  if (color) {
-    const colorOpts = tabId ? { color, tabId } : { color };
-    chrome.action.setBadgeBackgroundColor(colorOpts);
+  const normalizedLevel = String(level || "");
+  const bgColor =
+    SCORECARD_COLORS[scorecardColor] ||
+    LEGACY_LEVEL_COLORS[normalizedLevel] ||
+    DEFAULT_BADGE_BG;
+
+  const textOpts = tabId ? { text: String(score), tabId } : { text: String(score) };
+  const bgOpts = tabId ? { color: bgColor, tabId } : { color: bgColor };
+  const fgOpts = tabId
+    ? { color: BADGE_TEXT_COLOR, tabId }
+    : { color: BADGE_TEXT_COLOR };
+
+  chrome.action.setBadgeText(textOpts);
+  chrome.action.setBadgeBackgroundColor(bgOpts);
+  if (typeof chrome.action.setBadgeTextColor === "function") {
+    chrome.action.setBadgeTextColor(fgOpts);
   }
 }
+
+async function parseErrorMessage(res) {
+  try {
+    const errJson = await res.json();
+    return errJson?.detail || errJson?.message || `API returned status ${res.status}`;
+  } catch {
+    return `API returned status ${res.status}`;
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  clearActionBadge();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  clearActionBadge();
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.status === "loading") {
+    clearActionBadge(tabId);
+  }
+});
+
+chrome.action.onClicked.addListener(async (tab) => {
+  if (!tab || !tab.id || !tab.url || !/^https?:/i.test(tab.url)) {
+    // On restricted browser pages (e.g. New Tab / chrome://), open the compact popup window
+    chrome.windows.create({
+      url: chrome.runtime.getURL("popup.html"),
+      type: "popup",
+      width: 420,
+      height: 580
+    });
+    return;
+  }
+
+  try {
+    await chrome.tabs.sendMessage(tab.id, { type: "TOGGLE_PANEL" });
+  } catch {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["content.js"]
+      });
+      await chrome.tabs.sendMessage(tab.id, { type: "TOGGLE_PANEL" });
+    } catch {
+      chrome.windows.create({
+        url: chrome.runtime.getURL("popup.html"),
+        type: "popup",
+        width: 420,
+        height: 580
+      });
+    }
+  }
+});
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return false;
 
   if (message.type === "UPDATE_BADGE") {
-    updateActionBadge({
-      score: message.risk_score,
-      level: message.risk_level,
-      scorecardColor: message.scorecard_color,
-      confidenceLevel: message.confidence_level,
-      tabId: sender?.tab?.id
-    });
+    setRiskBadge(
+      message.risk_score,
+      message.risk_level,
+      sender?.tab?.id,
+      message.scorecard_color,
+      message.confidence_level
+    );
     sendResponse({ ok: true });
     return false;
+  }
+
+  if (message.type === "API_REQUEST") {
+    const path = String(message.path || "");
+    const method = String(message.method || "GET").toUpperCase();
+    const fetchOpts = { method, headers: {} };
+    if (message.body !== undefined) {
+      fetchOpts.headers["Content-Type"] = "application/json";
+      fetchOpts.body = JSON.stringify(message.body);
+    }
+
+    fetch(`${API_BASE}${path}`, fetchOpts)
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(await parseErrorMessage(res));
+        }
+        const data = await res.json();
+        if (message.updateBadge) {
+          const ps = data?.privacy_score || data;
+          setRiskBadge(
+            ps?.risk_score,
+            ps?.risk_level,
+            sender?.tab?.id,
+            ps?.scorecard_color,
+            ps?.confidence_level
+          );
+        }
+        sendResponse({ ok: true, data });
+      })
+      .catch((err) => {
+        if (message.updateBadge) {
+          clearActionBadge(sender?.tab?.id);
+        }
+        sendResponse({
+          ok: false,
+          error: err?.message || `Could not reach ConsentGuard AI backend at ${API_BASE}`
+        });
+      });
+    return true;
   }
 
   if (message.type === "RUN_AGENT_WORKFLOW") {
@@ -58,27 +166,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     })
       .then(async (res) => {
         if (!res.ok) {
-          throw new Error(`Backend returned HTTP ${res.status}`);
+          throw new Error(await parseErrorMessage(res));
         }
         return res.json();
       })
       .then((data) => {
         const ps = data?.privacy_score;
         if (ps) {
-          updateActionBadge({
-            score: ps.risk_score,
-            level: ps.risk_level,
-            scorecardColor: ps.scorecard_color,
-            confidenceLevel: ps.confidence_level,
-            tabId: sender?.tab?.id
-          });
+          setRiskBadge(
+            ps.risk_score,
+            ps.risk_level,
+            sender?.tab?.id,
+            ps.scorecard_color,
+            ps.confidence_level
+          );
+        } else {
+          clearActionBadge(sender?.tab?.id);
         }
         sendResponse({ ok: true, data });
       })
       .catch((err) => {
+        clearActionBadge(sender?.tab?.id);
         sendResponse({
           ok: false,
-          error: err?.message || "Could not reach ConsentGuard AI backend at http://127.0.0.1:8000"
+          error: err?.message || `Could not reach ConsentGuard AI backend at ${API_BASE}`
         });
       });
     return true;
@@ -92,25 +203,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     })
       .then(async (res) => {
         if (!res.ok) {
-          throw new Error(`Backend returned HTTP ${res.status}`);
+          throw new Error(await parseErrorMessage(res));
         }
         return res.json();
       })
       .then((data) => {
-        updateActionBadge({
-          score: data.risk_score,
-          level: data.risk_level,
-          tabId: sender?.tab?.id
-        });
+        setRiskBadge(data?.risk_score, data?.risk_level, sender?.tab?.id);
         sendResponse({ ok: true, data });
       })
       .catch((err) => {
+        clearActionBadge(sender?.tab?.id);
         sendResponse({
           ok: false,
-          error: err?.message || "Could not reach ConsentGuard AI backend at http://127.0.0.1:8000"
+          error: err?.message || `Could not reach ConsentGuard AI backend at ${API_BASE}`
         });
       });
-    return true; // Keep message channel open for async fetch
+    return true;
   }
 
   return false;

@@ -435,7 +435,7 @@ async function runScorecardForPage(pageData, targetContainer, updateBadge = fals
       policyUrl: data.policy_statements?.policy_url
     });
 
-    if (updateBadge && chrome?.runtime?.sendMessage) {
+    if (updateBadge && typeof data.risk_score === "number" && chrome?.runtime?.sendMessage) {
       chrome.runtime.sendMessage({
         type: "UPDATE_BADGE",
         risk_score: scoreObj.risk_score,
@@ -477,6 +477,40 @@ async function scoreManualText(text, targetContainer, pageUrl) {
   }
 }
 
+async function analyzeManualUrl(url, targetContainer) {
+  targetContainer.innerHTML = `<div class="empty-state">Running Manual URL Analysis...</div>`;
+  try {
+    const res = await fetch(`${API_BASE}/api/agent/run`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        url,
+        page_title: "Manual URL Analysis",
+        observed_text: "",
+        banner_action_available: "unknown"
+      })
+    });
+    if (!res.ok) {
+      throw new Error(`API returned status ${res.status}`);
+    }
+    const agentData = await res.json();
+    renderScorecard(targetContainer, agentData.privacy_score || {}, {
+      observedBehaviour: agentData.observed_behaviour,
+      policyExtracted: Boolean(agentData.policy_statements?.policy_extracted),
+      extractionError: agentData.policy_statements?.extraction_error || "",
+      recommendation: agentData.recommendation,
+      pageUrl: agentData.url || url,
+      policyUrl: agentData.policy_statements?.policy_url
+    });
+  } catch (err) {
+    targetContainer.innerHTML = `
+      <div class="error-box">
+        Manual URL Analysis failed: ${escapeHtml(err.message)}
+      </div>
+    `;
+  }
+}
+
 async function scanActiveTab() {
   scanPageBtn.disabled = true;
   try {
@@ -493,7 +527,6 @@ async function scanActiveTab() {
     try {
       response = await chrome.tabs.sendMessage(tab.id, { type: "SCAN_PAGE" });
     } catch {
-      // Inject content script if the tab was open before extension reload
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         files: ["content.js"]
@@ -641,16 +674,23 @@ async function loadHistory(offset = 0) {
             : "Legacy scan";
         return `
       <div class="history-item">
-        <div class="history-meta">
-          <div class="history-domain" title="${escapeHtml(item.url)}">${escapeHtml(title)}</div>
-          <div class="history-sub">${escapeHtml(item.domain)} &bull; ${escapeHtml(coverageText)}</div>
-          <div class="history-date">${escapeHtml(new Date(item.created_at).toLocaleString())}</div>
-        </div>
-        <div class="history-right">
-          <span class="severity-tag ${badge.colorClass}">${escapeHtml(badge.text)}</span>
-          <div class="history-actions">
-            <button class="btn btn-secondary btn-sm view-item-btn" data-id="${escapeHtml(item.id)}">View</button>
-            <button class="btn btn-secondary btn-sm delete-item-btn" data-id="${escapeHtml(item.id)}">Del</button>
+        <div class="history-row">
+          <div class="history-meta">
+            <div class="history-domain" title="${escapeHtml(item.url)}">${escapeHtml(title)}</div>
+            <div class="history-sub">${escapeHtml(item.domain)} &bull; ${escapeHtml(coverageText)}</div>
+            <div class="history-date">${escapeHtml(new Date(item.created_at).toLocaleString())}</div>
+          </div>
+          <div class="history-right">
+            <span class="severity-tag ${badge.colorClass}">${escapeHtml(badge.text)}</span>
+            <div class="history-actions">
+              <button class="btn btn-secondary btn-sm view-item-btn" data-id="${escapeHtml(item.id)}" title="View Past Score" aria-label="View Past Score">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+              <button class="btn btn-secondary btn-sm delete-item-btn" data-id="${escapeHtml(item.id)}">Del</button>
+            </div>
           </div>
         </div>
       </div>`;
@@ -802,13 +842,28 @@ extractPolicyBtn.addEventListener("click", extractPolicyForActiveTab);
 
 analyzeTextBtn.addEventListener("click", async () => {
   const text = manualTextEl.value.trim();
-  if (!text) {
-    manualResultEl.innerHTML = `<div class="empty-state">Please paste some consent or privacy policy text first.</div>`;
+  const domainInput = manualUrlEl.value.trim();
+
+  if (!text && !domainInput) {
+    manualResultEl.innerHTML = `<div class="empty-state">Please paste policy text or enter a URL (http:// or https://).</div>`;
     return;
   }
-  const domainInput = manualUrlEl.value.trim();
-  const url = domainInput ? (domainInput.includes("://") ? domainInput : `https://${domainInput}`) : "https://manual-input.local";
-  await scoreManualText(text, manualResultEl, url);
+  const url = domainInput
+    ? /^https?:\/\//i.test(domainInput)
+      ? domainInput
+      : `https://${domainInput}`
+    : "https://manual-input.local";
+
+  analyzeTextBtn.disabled = true;
+  try {
+    if (!text && domainInput) {
+      await analyzeManualUrl(url, manualResultEl);
+    } else {
+      await scoreManualText(text, manualResultEl, url);
+    }
+  } finally {
+    analyzeTextBtn.disabled = false;
+  }
 });
 
 refreshHistoryBtn.addEventListener("click", () => loadHistory(historyOffset));
