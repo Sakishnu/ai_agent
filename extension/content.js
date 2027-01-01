@@ -310,6 +310,12 @@
         mouthMarkup = `<path d="M43 56l2.5-2.5 2.5 2.5 2.5-2.5 2.5 2.5 2.5-2.5" stroke="${glow}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
         chestIcon = `<path d="M50 75.5l1.2 6h-2.4l1.2-6zm0 8.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z" fill="${glow}"/>`;
         break;
+      case "dragging":
+        eyesMarkup = `
+          <path d="M37 41.5l7.5 4.2-7.5 4.2" stroke="${glow}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <path d="M63 41.5l-7.5 4.2 7.5 4.2" stroke="${glow}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
+        mouthMarkup = `<path d="M44 55.5c2 3.2 4 3.2 6 0s4-3.2 6 0" stroke="${glow}" stroke-width="2.6" stroke-linecap="round" fill="none"/>`;
+        break;
     }
 
     return `
@@ -826,6 +832,13 @@
           cursor: grabbing;
           transition: none;
         }
+        .cg-dock.cg-bot-dragging .cg-bubble,
+        .cg-dock.cg-bot-dragging .cg-panel,
+        .cg-dock.cg-bot-dragging .cg-bot-close {
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity 0.12s ease;
+        }
         .cg-bot-close {
           position: absolute;
           top: -4px;
@@ -937,6 +950,7 @@
     const bubbleText = shadow.getElementById("cg-bubble-text");
 
     let lastRiskScore = null;
+    let lastEmotion = "curious";
     let isClosingBot = false;
 
     // --- Draggable bot logic (independent of click & close) ---
@@ -989,6 +1003,8 @@
         host.style.right = "auto";
         host.style.bottom = "auto";
         robotBtn.classList.add("dragging");
+        dock.classList.add("cg-bot-dragging");
+        robotAvatar.innerHTML = buildRobotSvg("dragging");
       }
       const next = clampHostToViewport(hostStartLeft + dx, hostStartTop + dy);
       host.style.left = `${next.left}px`;
@@ -1003,7 +1019,9 @@
         // Ignore if pointer capture was already released
       }
       robotBtn.classList.remove("dragging");
+      dock.classList.remove("cg-bot-dragging");
       if (hasMovedDuringDrag) {
+        robotAvatar.innerHTML = buildRobotSvg(lastEmotion);
         suppressNextRobotClick = true;
         setTimeout(() => {
           suppressNextRobotClick = false;
@@ -1051,10 +1069,13 @@
     });
 
     function updateRobotState(score, emotion, labelText, messageText) {
+      lastEmotion = emotion;
       panel.setAttribute("data-emotion", emotion);
       robotBtn.setAttribute("data-emotion", emotion);
       bubble.setAttribute("data-emotion", emotion);
-      robotAvatar.innerHTML = buildRobotSvg(emotion);
+      if (!hasMovedDuringDrag) {
+        robotAvatar.innerHTML = buildRobotSvg(emotion);
+      }
       riskPill.textContent = typeof score === "number" ? `${score}%` : "!";
       bubbleScore.textContent = labelText;
       bubbleText.textContent = messageText;
