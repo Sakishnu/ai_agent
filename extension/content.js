@@ -410,18 +410,46 @@
           all: initial;
         }
         .cg-panel {
+          --cg-accent: #38bdf8;
+          --cg-accent-rgb: 56, 189, 248;
           pointer-events: auto;
-          width: 300px;
+          width: 320px;
           max-width: calc(100vw - 32px);
-          background: #000000;
-          color: #ffffff;
-          border: 1px solid #333333;
-          border-radius: 10px;
+          background:
+            radial-gradient(circle at 15% 0%, rgba(var(--cg-accent-rgb), 0.18), transparent 55%),
+            radial-gradient(circle at 100% 100%, rgba(var(--cg-accent-rgb), 0.10), transparent 50%),
+            linear-gradient(160deg, rgba(15, 23, 42, 0.88) 0%, rgba(9, 13, 28, 0.94) 100%);
+          backdrop-filter: blur(18px) saturate(140%);
+          -webkit-backdrop-filter: blur(18px) saturate(140%);
+          color: #f8fafc;
+          border: 1.25px solid rgba(var(--cg-accent-rgb), 0.45);
+          border-radius: 20px;
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
           font-size: 12px;
-          line-height: 1.4;
-          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+          line-height: 1.45;
+          box-shadow:
+            0 16px 40px rgba(0, 0, 0, 0.5),
+            0 0 24px rgba(var(--cg-accent-rgb), 0.22),
+            inset 0 1px 0 rgba(255, 255, 255, 0.14);
           overflow: hidden;
+          transition:
+            border-color 0.35s ease,
+            box-shadow 0.35s ease,
+            background 0.35s ease;
+        }
+        .cg-panel[data-emotion="happy"] { --cg-accent: #00f5ff; --cg-accent-rgb: 0, 245, 255; }
+        .cg-panel[data-emotion="relaxed"] { --cg-accent: #22d3ee; --cg-accent-rgb: 34, 211, 238; }
+        .cg-panel[data-emotion="curious"] { --cg-accent: #38bdf8; --cg-accent-rgb: 56, 189, 248; }
+        .cg-panel[data-emotion="confused"] { --cg-accent: #a78bfa; --cg-accent-rgb: 167, 139, 250; }
+        .cg-panel[data-emotion="worried"] { --cg-accent: #facc15; --cg-accent-rgb: 250, 204, 21; }
+        .cg-panel[data-emotion="shocked"] { --cg-accent: #fb923c; --cg-accent-rgb: 251, 146, 60; }
+        .cg-panel[data-emotion="critical"] {
+          --cg-accent: #ff4d6d;
+          --cg-accent-rgb: 255, 77, 109;
+          box-shadow:
+            0 16px 40px rgba(0, 0, 0, 0.55),
+            0 0 30px rgba(255, 77, 109, 0.38),
+            inset 0 1px 0 rgba(255, 255, 255, 0.16);
         }
         .cg-panel.minimized {
           width: auto;
@@ -431,120 +459,196 @@
           align-items: center;
           justify-content: space-between;
           gap: 10px;
-          padding: 8px 10px;
-          border-bottom: 1px solid #222222;
+          padding: 12px 14px;
+          border-bottom: 1px solid rgba(var(--cg-accent-rgb), 0.2);
+          background: linear-gradient(90deg, rgba(var(--cg-accent-rgb), 0.12), rgba(255, 255, 255, 0.02));
+          transition: border-color 0.35s ease, background 0.35s ease;
         }
         .cg-panel.minimized .cg-header {
           border-bottom: none;
         }
+        .cg-title-wrap {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .cg-title-dot {
+          width: 9px;
+          height: 9px;
+          border-radius: 50%;
+          background: var(--cg-accent);
+          box-shadow: 0 0 10px var(--cg-accent);
+          transition: background 0.35s ease, box-shadow 0.35s ease;
+          flex-shrink: 0;
+        }
         .cg-title {
           font-weight: 700;
-          font-size: 12px;
-          color: #ffffff;
+          font-size: 13px;
+          letter-spacing: 0.02em;
+          color: #f8fafc;
         }
         .cg-controls {
           display: flex;
-          gap: 4px;
+          gap: 6px;
         }
         .cg-icon-btn {
-          background: transparent;
-          color: #ffffff;
-          border: 1px solid #333333;
-          border-radius: 4px;
-          width: 22px;
-          height: 22px;
+          background: rgba(255, 255, 255, 0.06);
+          color: #e2e8f0;
+          border: 1px solid rgba(var(--cg-accent-rgb), 0.28);
+          border-radius: 8px;
+          width: 24px;
+          height: 24px;
           font-size: 12px;
           line-height: 1;
           cursor: pointer;
           display: inline-flex;
           align-items: center;
           justify-content: center;
+          transition: background 0.2s ease, border-color 0.25s ease, color 0.2s ease;
         }
         .cg-icon-btn:hover {
-          background: #1a1a1a;
+          background: rgba(var(--cg-accent-rgb), 0.2);
+          border-color: rgba(var(--cg-accent-rgb), 0.65);
+          color: #ffffff;
         }
         .cg-body {
-          padding: 10px;
+          padding: 14px;
         }
         .cg-panel.minimized .cg-body {
           display: none;
         }
+        .cg-score-card {
+          padding: 10px 12px;
+          border-radius: 14px;
+          background: rgba(255, 255, 255, 0.045);
+          border: 1px solid rgba(var(--cg-accent-rgb), 0.28);
+          box-shadow: inset 0 0 16px rgba(var(--cg-accent-rgb), 0.08);
+          margin-bottom: 12px;
+          transition: border-color 0.35s ease, box-shadow 0.35s ease;
+        }
         .cg-score-row {
           display: flex;
-          align-items: baseline;
+          align-items: center;
           justify-content: space-between;
+          gap: 8px;
           margin-bottom: 8px;
         }
         .cg-score {
-          font-size: 18px;
+          font-size: 21px;
           font-weight: 800;
-          color: #ffffff;
+          color: var(--cg-accent);
+          text-shadow: 0 0 14px rgba(var(--cg-accent-rgb), 0.45);
+          transition: color 0.35s ease, text-shadow 0.35s ease;
         }
         .cg-level {
-          font-size: 11px;
-          color: #cccccc;
+          font-size: 10.5px;
+          font-weight: 600;
+          color: var(--cg-accent);
+          background: rgba(var(--cg-accent-rgb), 0.14);
+          border: 1px solid rgba(var(--cg-accent-rgb), 0.35);
+          padding: 3px 8px;
+          border-radius: 999px;
+          text-align: right;
+          transition: color 0.35s ease, background 0.35s ease, border-color 0.35s ease;
+        }
+        .cg-score-bar {
+          width: 100%;
+          height: 6px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.09);
+          overflow: hidden;
+        }
+        .cg-score-bar-fill {
+          height: 100%;
+          border-radius: 999px;
+          background: linear-gradient(90deg, rgba(var(--cg-accent-rgb), 0.65), var(--cg-accent));
+          box-shadow: 0 0 10px rgba(var(--cg-accent-rgb), 0.6);
+          transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s ease;
         }
         .cg-label {
           font-size: 10px;
+          font-weight: 700;
           text-transform: uppercase;
-          letter-spacing: 0.05em;
-          color: #aaaaaa;
-          margin: 8px 0 4px;
+          letter-spacing: 0.08em;
+          color: var(--cg-accent);
+          margin: 10px 0 5px;
+          transition: color 0.35s ease;
         }
         .cg-list {
           margin: 0;
-          padding-left: 15px;
-          color: #ffffff;
+          padding: 8px 10px 8px 22px;
+          color: #f1f5f9;
+          background: rgba(255, 255, 255, 0.035);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          border-radius: 12px;
         }
         .cg-list li {
-          margin-bottom: 3px;
+          margin-bottom: 4px;
+        }
+        .cg-list li:last-child {
+          margin-bottom: 0;
         }
         .cg-rec {
           margin: 0;
-          color: #ffffff;
+          padding: 8px 10px;
+          color: #e2e8f0;
+          background: rgba(255, 255, 255, 0.035);
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          border-radius: 12px;
         }
         .cg-refs-toggle {
-          margin-top: 8px;
-          background: transparent;
-          color: #ffffff;
-          border: 1px solid #333333;
-          border-radius: 5px;
-          padding: 4px 8px;
+          margin-top: 10px;
+          background: rgba(255, 255, 255, 0.045);
+          color: #e2e8f0;
+          border: 1px solid rgba(var(--cg-accent-rgb), 0.25);
+          border-radius: 10px;
+          padding: 6px 10px;
           font-size: 11px;
+          font-weight: 600;
           cursor: pointer;
           width: 100%;
           text-align: left;
+          transition: background 0.2s ease, border-color 0.25s ease;
         }
         .cg-refs-toggle:hover {
-          background: #141414;
+          background: rgba(var(--cg-accent-rgb), 0.14);
+          border-color: rgba(var(--cg-accent-rgb), 0.55);
         }
         .cg-refs {
           display: none;
           margin-top: 6px;
-          padding: 6px;
-          border: 1px solid #222222;
-          border-radius: 5px;
+          padding: 8px 10px;
+          background: rgba(0, 0, 0, 0.28);
+          border: 1px solid rgba(var(--cg-accent-rgb), 0.2);
+          border-radius: 10px;
           font-size: 11px;
           word-break: break-all;
-          color: #dddddd;
+          color: #cbd5e1;
         }
         .cg-refs.open {
           display: block;
         }
         .cg-status {
-          color: #dddddd;
+          color: #cbd5e1;
           margin: 4px 0;
+          font-size: 11.5px;
         }
         .cg-retry {
-          margin-top: 6px;
-          background: #ffffff;
-          color: #000000;
+          margin-top: 8px;
+          background: linear-gradient(135deg, var(--cg-accent), rgba(var(--cg-accent-rgb), 0.8));
+          color: #090d1c;
           border: none;
-          border-radius: 4px;
-          padding: 4px 10px;
-          font-size: 11px;
-          font-weight: 600;
+          border-radius: 10px;
+          padding: 7px 14px;
+          font-size: 11.5px;
+          font-weight: 700;
           cursor: pointer;
+          box-shadow: 0 4px 14px rgba(var(--cg-accent-rgb), 0.35);
+          transition: transform 0.15s ease, box-shadow 0.25s ease, background 0.35s ease;
+        }
+        .cg-retry:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 6px 18px rgba(var(--cg-accent-rgb), 0.5);
         }
 
         /* Floating AI Robot Assistant */
@@ -713,9 +817,12 @@
         }
       </style>
       <div class="cg-dock">
-        <div class="cg-panel" id="cg-panel" role="region" aria-label="ConsentGuard AI Summary">
+        <div class="cg-panel" id="cg-panel" data-emotion="curious" role="region" aria-label="ConsentGuard AI Summary">
           <div class="cg-header">
-            <span class="cg-title">ConsentGuard AI</span>
+            <div class="cg-title-wrap">
+              <span class="cg-title-dot" aria-hidden="true"></span>
+              <span class="cg-title">ConsentGuard AI</span>
+            </div>
             <div class="cg-controls">
               <button class="cg-icon-btn" id="cg-min-btn" title="Minimize" aria-label="Minimize panel">_</button>
               <button class="cg-icon-btn" id="cg-close-btn" title="Close" aria-label="Close panel">&times;</button>
@@ -754,6 +861,7 @@
     let lastRiskScore = null;
 
     function updateRobotState(score, emotion, labelText, messageText) {
+      panel.setAttribute("data-emotion", emotion);
       robotBtn.setAttribute("data-emotion", emotion);
       bubble.setAttribute("data-emotion", emotion);
       robotAvatar.innerHTML = buildRobotSvg(emotion);
@@ -870,12 +978,18 @@
         refs.push(data.policy_statements.policy_url);
       }
 
+      const clampedScore = Math.max(0, Math.min(100, Number(scoreObj.risk_score ?? 0)));
       bodyEl.innerHTML = `
-        <div class="cg-score-row">
-          <span class="cg-score">${escapeHtml(scoreObj.risk_score ?? 0)} / 100</span>
-          <span class="cg-level">${escapeHtml(scoreObj.risk_level || "Low")} (${escapeHtml(
-            scoreObj.score_label || "Prototype Estimate"
-          )})</span>
+        <div class="cg-score-card">
+          <div class="cg-score-row">
+            <span class="cg-score">${escapeHtml(scoreObj.risk_score ?? 0)} / 100</span>
+            <span class="cg-level">${escapeHtml(scoreObj.risk_level || "Low")} (${escapeHtml(
+              scoreObj.score_label || "Prototype Estimate"
+            )})</span>
+          </div>
+          <div class="cg-score-bar" aria-hidden="true">
+            <div class="cg-score-bar-fill" style="width:${clampedScore}%"></div>
+          </div>
         </div>
         <div class="cg-label">Top Findings</div>
         ${findingsHtml}
