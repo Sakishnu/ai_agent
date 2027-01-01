@@ -153,7 +153,13 @@ function renderAgentPopupResult(container, data) {
     <div class="agent-score-box ${boxRiskClass}">
       <div class="agent-score-top">
         <span class="agent-big-score">${escapeHtml(m.overallScore)} / 100</span>
-        <span class="severity-tag ${pillClass}">! ${escapeHtml(level)} RISK</span>
+        <span class="agent-risk-badge ${pillClass}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z"></path>
+            <path d="M9.5 12l2 2 3.5-3.5"></path>
+          </svg>
+          ${escapeHtml(level).toUpperCase()} RISK
+        </span>
       </div>
       <div class="agent-metrics-grid">
         <div class="agent-metric">

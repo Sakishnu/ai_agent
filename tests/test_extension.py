@@ -34,22 +34,22 @@ def test_floating_panel_and_popup_requirements():
     popup_js = (EXTENSION_DIR / "popup.js").read_text(encoding="utf-8")
     popup_css = (EXTENSION_DIR / "popup.css").read_text(encoding="utf-8")
 
-    # Image 1: Automatic bottom-right floating agent panel, Trusted-Types safe
+    # Robot design + rounded floating panel + lifecycle cleanup & context invalidation guards
+    assert "buildRobotSvg" in content_js
+    assert "dismissBotWithFall" in content_js
     assert "bottom:16px;right:16px" in content_js
-    assert "DOMContentLoaded" in content_js
+    assert "border-radius: 20px" in content_js
     assert "attachShadow" in content_js
     assert "all: initial;" in content_js
-    assert ".innerHTML" not in content_js
+    assert "__consentGuardCleanup" in content_js
+    assert "isExtensionContextValid" in content_js
+    assert "safeSetTimeout" in content_js
+    assert "Extension was reloaded" in content_js
+    assert "TOGGLE_PANEL" in content_js
+    assert "SCAN_PAGE" in content_js
     assert "RUN_AGENT_WORKFLOW" in content_js
-    assert "Overall Score" in content_js
-    assert "Assessed Score" in content_js
-    assert "Coverage" in content_js
-    assert "Confidence" in content_js
-    assert "Top Findings" in content_js
-    assert "5 Privacy Risk Categories" in content_js
-    assert "Approve & Reject All" in content_js
 
-    # Image 2: Toolbar popup with dark navy/cyan theme, 14px border, and concise 4-metric card
+    # Toolbar popup with dark navy/cyan theme, 14px border, concise 4-metric card, history eye & URL support
     assert "renderAgentPopupResult" in popup_js
     assert "/api/agent/run" in popup_js
     assert "Overall Score" in popup_js

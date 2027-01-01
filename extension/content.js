@@ -1,6 +1,66 @@
 /* ConsentGuard AI content script - extracts consent & privacy signals from the active page */
 
 (() => {
+  if (typeof window.__consentGuardCleanup === "function") {
+    try {
+      window.__consentGuardCleanup();
+    } catch {
+      // Ignore cleanup errors from previous invalidated instance
+    }
+  }
+
+  const PANEL_HOST_ID_REF = "consentguard-floating-panel-host";
+  const activeTimers = new Set();
+  let resizeListener = null;
+  let messageListener = null;
+  let domReadyListener = null;
+
+  function isExtensionContextValid() {
+    try {
+      return Boolean(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id);
+    } catch {
+      return false;
+    }
+  }
+
+  function safeSetTimeout(fn, delayMs) {
+    const id = setTimeout(() => {
+      activeTimers.delete(id);
+      fn();
+    }, delayMs);
+    activeTimers.add(id);
+    return id;
+  }
+
+  function cleanupConsentGuard() {
+    activeTimers.forEach((id) => clearTimeout(id));
+    activeTimers.clear();
+
+    if (resizeListener) {
+      window.removeEventListener("resize", resizeListener);
+      resizeListener = null;
+    }
+    if (domReadyListener) {
+      document.removeEventListener("DOMContentLoaded", domReadyListener);
+      domReadyListener = null;
+    }
+    if (messageListener && isExtensionContextValid()) {
+      try {
+        chrome.runtime.onMessage.removeListener(messageListener);
+      } catch {
+        // Ignore if runtime is already torn down
+      }
+    }
+    messageListener = null;
+
+    const existingHost = document.getElementById(PANEL_HOST_ID_REF);
+    if (existingHost && existingHost.isConnected) {
+      existingHost.remove();
+    }
+  }
+
+  window.__consentGuardCleanup = cleanupConsentGuard;
+
   const BANNER_SELECTORS = [
     "[id*='cookie' i]",
     "[class*='cookie' i]",
@@ -1023,7 +1083,7 @@
       if (hasMovedDuringDrag) {
         robotAvatar.innerHTML = buildRobotSvg(lastEmotion);
         suppressNextRobotClick = true;
-        setTimeout(() => {
+        safeSetTimeout(() => {
           suppressNextRobotClick = false;
         }, 50);
       }
@@ -1036,13 +1096,14 @@
     robotBtn.addEventListener("pointerup", onRobotPointerUp);
     robotBtn.addEventListener("pointercancel", onRobotPointerUp);
 
-    window.addEventListener("resize", () => {
+    resizeListener = () => {
       if (!hasCustomPosition || isClosingBot || !host.isConnected) return;
       const rect = host.getBoundingClientRect();
       const next = clampHostToViewport(rect.left, rect.top);
       host.style.left = `${next.left}px`;
       host.style.top = `${next.top}px`;
-    });
+    };
+    window.addEventListener("resize", resizeListener);
 
     // --- Cute close button with wobble-and-fall animation ---
     function dismissBotWithFall() {
@@ -1054,10 +1115,13 @@
         if (host.isConnected) {
           host.remove();
         }
+        if (!isExtensionContextValid()) {
+          cleanupConsentGuard();
+        }
       };
 
       robotBtn.addEventListener("animationend", finishRemoval, { once: true });
-      setTimeout(finishRemoval, 1100);
+      safeSetTimeout(finishRemoval, 1100);
     }
 
     botCloseBtn.addEventListener("pointerdown", (e) => {
@@ -1252,6 +1316,10 @@
     }
 
     function runPanelAnalysis() {
+      if (!isExtensionContextValid()) {
+        renderError("Extension was reloaded. Refresh this webpage to reconnect ConsentGuard AI.");
+        return;
+      }
       renderLoading();
       const pageInfo = scanPage();
       const agentPayload = {
@@ -1262,30 +1330,72 @@
         privacy_policy_url: pageInfo.privacy_policy_url,
         banner_action_available: pageInfo.banner_action_available
       };
-      chrome.runtime.sendMessage(
-        { type: "RUN_AGENT_WORKFLOW", payload: agentPayload },
-        (response) => {
-          if (chrome.runtime.lastError) {
-            renderError("Extension error: " + chrome.runtime.lastError.message);
-            return;
+      try {
+        chrome.runtime.sendMessage(
+          { type: "RUN_AGENT_WORKFLOW", payload: agentPayload },
+          (response) => {
+            if (!isExtensionContextValid()) {
+              renderError("Extension was reloaded. Refresh this webpage to reconnect ConsentGuard AI.");
+              return;
+            }
+            if (chrome.runtime.lastError) {
+              const msg = chrome.runtime.lastError.message || "Runtime error";
+              if (/Extension context invalidated/i.test(msg)) {
+                renderError("Extension was reloaded. Refresh this webpage to reconnect ConsentGuard AI.");
+              } else {
+                renderError("Extension error: " + msg);
+              }
+              return;
+            }
+            if (!response || !response.ok) {
+              renderError(
+                response?.error ||
+                  "Could not connect to ConsentGuard AI backend (http://127.0.0.1:8000)."
+              );
+              return;
+            }
+            renderResult(response.data, pageInfo);
           }
-          if (!response || !response.ok) {
-            renderError(
-              response?.error ||
-                "Could not connect to ConsentGuard AI backend (http://127.0.0.1:8000)."
-            );
-            return;
-          }
-          renderResult(response.data, pageInfo);
+        );
+      } catch (err) {
+        const msg = err?.message || String(err);
+        if (/Extension context invalidated/i.test(msg)) {
+          renderError("Extension was reloaded. Refresh this webpage to reconnect ConsentGuard AI.");
+        } else {
+          renderError("Extension error: " + msg);
         }
-      );
+      }
     }
 
     runPanelAnalysis();
+    return togglePanel;
   }
 
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message && message.type === "SCAN_PAGE") {
+  let togglePanelFn = null;
+
+  function ensureAndTogglePanel() {
+    if (!isExtensionContextValid()) {
+      cleanupConsentGuard();
+      return;
+    }
+    if (!document.getElementById(PANEL_HOST_ID)) {
+      togglePanelFn = createFloatingPanel();
+      if (typeof togglePanelFn === "function") {
+        togglePanelFn(true);
+      }
+    } else if (typeof togglePanelFn === "function") {
+      togglePanelFn();
+    }
+  }
+
+  messageListener = (message, _sender, sendResponse) => {
+    if (!isExtensionContextValid() || !message) return false;
+    if (message.type === "TOGGLE_PANEL") {
+      ensureAndTogglePanel();
+      sendResponse({ ok: true });
+      return false;
+    }
+    if (message.type === "SCAN_PAGE") {
       try {
         sendResponse({ ok: true, data: scanPage() });
       } catch (err) {
@@ -1293,11 +1403,24 @@
       }
     }
     return false;
-  });
+  };
+
+  if (isExtensionContextValid()) {
+    chrome.runtime.onMessage.addListener(messageListener);
+  }
+
+  function initFloatingPanel() {
+    if (!isExtensionContextValid()) return;
+    const maybeToggle = createFloatingPanel();
+    if (typeof maybeToggle === "function") {
+      togglePanelFn = maybeToggle;
+    }
+  }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", createFloatingPanel, { once: true });
+    domReadyListener = initFloatingPanel;
+    document.addEventListener("DOMContentLoaded", domReadyListener, { once: true });
   } else {
-    createFloatingPanel();
+    initFloatingPanel();
   }
 })();
