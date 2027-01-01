@@ -170,3 +170,128 @@ def test_clear_history_endpoint(client: TestClient):
     assert clear_res.status_code == 200
     assert clear_res.json()["deleted_count"] == 2
     assert client.get("/api/history").json()["count"] == 0
+
+
+def test_agent_run_persists_completed_scan_and_history_pagination_and_detail(client: TestClient):
+    scan_ids = []
+    for idx in range(3):
+        res = client.post(
+            "/api/agent/run",
+            json={
+                "url": f"https://site-{idx}.example.com/",
+                "page_title": f"Site {idx}",
+                "observed_text": (
+                    "We share booking details with third-party hosting vendors to operate our service. "
+                    "We collect your location data to find nearby boarding points."
+                ),
+                "signals": {"consent_banner_detected": False, "has_privacy_policy_link": True},
+                "banner_action_available": "none",
+                "skip_policy_fetch": True,
+            },
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert isinstance(body["scan_id"], int)
+        scan_ids.append(body["scan_id"])
+
+    # Page 1 (newest first)
+    p1 = client.get("/api/history?limit=2&offset=0")
+    assert p1.status_code == 200
+    b1 = p1.json()
+    assert b1["count"] == 2
+    assert b1["total"] == 3
+    assert b1["limit"] == 2
+    assert b1["offset"] == 0
+    assert b1["has_more"] is True
+    assert [i["id"] for i in b1["items"]] == [scan_ids[2], scan_ids[1]]
+
+    # Page 2
+    p2 = client.get("/api/history?limit=2&offset=2")
+    assert p2.status_code == 200
+    b2 = p2.json()
+    assert b2["count"] == 1
+    assert b2["total"] == 3
+    assert b2["has_more"] is False
+    assert [i["id"] for i in b2["items"]] == [scan_ids[0]]
+
+    # Detail endpoint returns complete saved scan JSON
+    detail = client.get(f"/api/history/{scan_ids[2]}")
+    assert detail.status_code == 200
+    d = detail.json()
+    assert d["page_title"] == "Site 2"
+    assert d["coverage_percent"] == 40.0
+    assert d["assessed_risk_score"] == 100
+    assert d["confidence_level"] == "medium"
+    assert d["scorecard_level"] == "MEDIUM RISK"
+    assert d["scorecard_color"] == "yellow"
+    assert d["result_json"] is not None
+    dims = {x["dimension"]: x for x in d["result_json"]["privacy_score"]["dimensions"]}
+    assert "Service-provider processing" in dims["third_party_sharing"]["sub_categories"]
+    assert "Functional location usage" in dims["location_collection"]["sub_categories"]
+    assert d["result_json"]["privacy_score"]["dimensions"][0]["recommendation"]
+
+    # Missing detail -> 404
+    assert client.get("/api/history/99999").status_code == 404
+
+    # Delete specific scan and confirm 404 afterward
+    del_res = client.delete(f"/api/history/{scan_ids[2]}")
+    assert del_res.status_code == 200
+    assert del_res.json()["deleted"] is True
+    assert client.get(f"/api/history/{scan_ids[2]}").status_code == 404
+
+
+def test_agent_run_does_not_persist_failed_or_unassessed_scans(client: TestClient):
+    # Unassessed 0% scan
+    zero_res = client.post(
+        "/api/agent/run",
+        json={
+            "url": "https://empty-policy.example.com/",
+            "page_title": "Empty",
+            "observed_text": "Welcome to our homepage.",
+            "signals": {"consent_banner_detected": False},
+            "banner_action_available": "none",
+            "skip_policy_fetch": True,
+        },
+    )
+    assert zero_res.status_code == 200
+    assert zero_res.json()["scan_id"] is None
+    assert client.get("/api/history").json()["total"] == 0
+
+
+def test_init_db_migrates_legacy_scans_table_preserving_records(tmp_path):
+    import sqlite3
+    from backend import database
+
+    legacy_db = tmp_path / "legacy.db"
+    with sqlite3.connect(str(legacy_db)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE scans (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                url TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                page_title TEXT DEFAULT '',
+                risk_score INTEGER NOT NULL,
+                risk_level TEXT NOT NULL,
+                findings_json TEXT NOT NULL,
+                signals_json TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO scans (url, domain, page_title, risk_score, risk_level, findings_json, signals_json, summary, created_at)
+            VALUES ('https://legacy.example', 'legacy.example', 'Legacy', 20, 'Low', '[]', '{}', 'Old scan', '2026-01-01T00:00:00+00:00')
+            """
+        )
+        conn.commit()
+
+    database.init_db(db_path=legacy_db)
+    items = database.get_history(db_path=legacy_db)
+    assert len(items) == 1
+    assert items[0]["domain"] == "legacy.example"
+    assert items[0]["risk_score"] == 20
+    assert items[0]["coverage_percent"] is None
+    assert items[0]["result_json"] is None

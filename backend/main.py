@@ -256,20 +256,76 @@ def update_preferences_endpoint(payload: UserPreferences) -> UserPreferences:
 @app.post("/api/agent/run", response_model=AgentRunResponse)
 def agent_run_endpoint(payload: AgentRunRequest) -> AgentRunResponse:
     """Run the 6-step ConsentGuard AI agent workflow without auto-executing consent."""
-    return run_agent_workflow(payload)
+    result = run_agent_workflow(payload)
+    # Persist only successfully completed, assessed scans (never failed fetches or 0% unassessed).
+    ps = result.privacy_score
+    pol = result.policy_statements
+    is_completed = (
+        pol.extraction_error is None
+        and (pol.policy_extracted or ps.coverage_percent > 0)
+        and ps.coverage_percent > 0
+    )
+    if is_completed:
+        obs = result.observed_behaviour
+        payload_dict = result.model_dump()
+        scan_id = database.save_scan(
+            url=result.url,
+            domain=result.domain,
+            page_title=payload.page_title,
+            risk_score=ps.risk_score,
+            risk_level=ps.risk_level,
+            findings=[f.model_dump() for f in pol.policy_findings],
+            signals={
+                "prechecked_boxes": obs.prechecked_boxes,
+                "missing_reject_all": obs.missing_reject_all,
+                "hidden_settings": obs.hidden_settings,
+                "forced_overlay": obs.forced_overlay,
+                "third_party_scripts_count": obs.third_party_scripts_count,
+                "has_privacy_policy_link": obs.has_privacy_policy_link,
+                "consent_banner_detected": obs.consent_banner_detected,
+            },
+            summary=ps.summary,
+            assessed_risk_score=ps.assessed_risk_score,
+            coverage_percent=ps.coverage_percent,
+            confidence_level=ps.confidence_level,
+            score_source=ps.score_source,
+            scorecard_level=ps.scorecard_level,
+            scorecard_color=ps.scorecard_color,
+            result_payload=payload_dict,
+        )
+        result.scan_id = scan_id
+    return result
 
 
 @app.get("/api/history", response_model=HistoryResponse)
 def history_endpoint(
     limit: int = Query(default=30, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     domain: str | None = Query(default=None),
 ) -> HistoryResponse:
-    """Retrieve recent consent risk scans from SQLite."""
-    items = database.get_history(limit=limit, domain=domain)
+    """Retrieve recent consent risk scans from SQLite with pagination (newest first)."""
+    total = database.count_history(domain=domain)
+    items = database.get_history(limit=limit, offset=offset, domain=domain)
     return HistoryResponse(
         count=len(items),
+        total=total,
+        limit=limit,
+        offset=offset,
+        has_more=(offset + len(items)) < total,
         items=[RiskReportItem(**item) for item in items],
     )
+
+
+@app.get("/api/history/{scan_id}", response_model=RiskReportItem)
+def history_detail_endpoint(scan_id: int) -> RiskReportItem:
+    """Retrieve the complete saved scan result for a single scan ID."""
+    record = database.get_scan_by_id(scan_id)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Scan record with scan_id={scan_id} was not found.",
+        )
+    return RiskReportItem(**record)
 
 
 @app.delete("/api/history/{scan_id}", response_model=DeleteResponse)

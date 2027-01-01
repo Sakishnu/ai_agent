@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -76,6 +78,13 @@ class RiskReportItem(BaseModel):
     signals: PageSignals
     summary: str
     created_at: str
+    assessed_risk_score: int | None = None
+    coverage_percent: float | None = None
+    confidence_level: str | None = None
+    score_source: str | None = None
+    scorecard_level: str | None = None
+    scorecard_color: str | None = None
+    result_json: dict[str, Any] | None = None
 
 
 class DomainRiskStat(BaseModel):
@@ -105,9 +114,13 @@ class RiskReportsResponse(BaseModel):
 
 
 class HistoryResponse(BaseModel):
-    """History listing response."""
+    """Paginated history listing response (newest first)."""
 
     count: int
+    total: int = 0
+    limit: int = 30
+    offset: int = 0
+    has_more: bool = False
     items: list[RiskReportItem]
 
 
@@ -502,6 +515,7 @@ class AgentRunRequest(BaseModel):
 class AgentRunResponse(BaseModel):
     """Structured output of the 6-step agent workflow."""
 
+    scan_id: int | None = None
     url: str
     domain: str
     observed_behaviour: ObservedWebsiteBehaviour

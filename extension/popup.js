@@ -513,11 +513,92 @@ async function scanActiveTab() {
   }
 }
 
-async function loadHistory() {
+const HISTORY_PAGE_SIZE = 10;
+let historyOffset = 0;
+
+function getHistoryBadge(item) {
+  const label = item.scorecard_level || item.risk_level || "LOW RISK";
+  let colorClass = "sc-green";
+  if (item.scorecard_color === "red") colorClass = "sc-red";
+  else if (item.scorecard_color === "yellow") colorClass = "sc-yellow";
+  else if (item.scorecard_color === "green") colorClass = "sc-green";
+  else {
+    const legacy = String(item.risk_level || "").toLowerCase();
+    if (legacy === "high" || legacy === "critical") colorClass = "sc-red";
+    else if (legacy === "medium") colorClass = "sc-yellow";
+  }
+  return { colorClass, text: `${item.risk_score} ${label}` };
+}
+
+async function viewSavedScan(scanId) {
+  historyListEl.innerHTML = `<div class="empty-state">Loading saved scan...</div>`;
+  try {
+    const res = await fetch(`${API_BASE}/api/history/${scanId}`);
+    if (!res.ok) {
+      throw new Error(res.status === 404 ? "Saved scan not found." : `HTTP ${res.status}`);
+    }
+    const item = await res.json();
+    const savedAt = new Date(item.created_at).toLocaleString();
+    historyListEl.innerHTML = `
+      <div class="history-detail-bar">
+        <button id="backToHistoryBtn" class="btn btn-secondary btn-sm">&larr; Back to History</button>
+        <span class="history-date">${escapeHtml(savedAt)}</span>
+      </div>
+      <div id="savedScanContainer"></div>
+    `;
+    document.getElementById("backToHistoryBtn").addEventListener("click", () => loadHistory(historyOffset));
+    const detailEl = document.getElementById("savedScanContainer");
+    if (item.result_json && item.result_json.privacy_score) {
+      const r = item.result_json;
+      renderScorecard(detailEl, r.privacy_score, {
+        observedBehaviour: r.observed_behaviour,
+        policyExtracted: Boolean(r.policy_statements?.policy_extracted),
+        extractionError: r.policy_statements?.extraction_error || "",
+        recommendation: r.recommendation,
+        pageUrl: r.url || item.url,
+        policyUrl: r.policy_statements?.policy_url
+      });
+    } else {
+      const badge = getHistoryBadge(item);
+      const findingsHtml = (item.findings || []).length
+        ? (item.findings || [])
+            .map(
+              (f) => `<div class="finding-card">
+                <div class="finding-title">${escapeHtml(f.title)}</div>
+                <p class="finding-desc">${escapeHtml(f.description)}</p>
+                ${f.evidence ? `<div class="finding-evidence">${escapeHtml(f.evidence)}</div>` : ""}
+              </div>`
+            )
+            .join("")
+        : `<div class="empty-state">No detailed category breakdown stored for this legacy scan.</div>`;
+      detailEl.innerHTML = `
+        <div class="scorecard-banner ${badge.colorClass}">
+          <div class="scorecard-top">
+            <span class="scorecard-score">${escapeHtml(item.risk_score)} / 100</span>
+            <span class="scorecard-pill ${badge.colorClass}">${escapeHtml(item.scorecard_level || item.risk_level)}</span>
+          </div>
+          <div class="finding-desc" style="margin-top:6px;">${escapeHtml(item.summary)}</div>
+        </div>
+        ${findingsHtml}
+      `;
+    }
+  } catch (err) {
+    historyListEl.innerHTML = `
+      <div class="error-box">Could not load saved scan: ${escapeHtml(err.message)}</div>
+      <div style="margin-top:8px;text-align:center;">
+        <button id="backToHistoryBtn" class="btn btn-secondary btn-sm">&larr; Back to History</button>
+      </div>
+    `;
+    document.getElementById("backToHistoryBtn").addEventListener("click", () => loadHistory(historyOffset));
+  }
+}
+
+async function loadHistory(offset = 0) {
+  historyOffset = Math.max(0, offset);
   historyListEl.innerHTML = `<div class="empty-state">Loading history...</div>`;
   try {
     const [histRes, statsRes] = await Promise.all([
-      fetch(`${API_BASE}/api/history?limit=25`),
+      fetch(`${API_BASE}/api/history?limit=${HISTORY_PAGE_SIZE}&offset=${historyOffset}`),
       fetch(`${API_BASE}/api/stats`)
     ]);
     if (!histRes.ok || !statsRes.ok) throw new Error("Failed to fetch history");
@@ -541,31 +622,70 @@ async function loadHistory() {
     `;
 
     if (!hist.items || hist.items.length === 0) {
+      if (historyOffset > 0 && (hist.total || 0) > 0) {
+        await loadHistory(Math.max(0, historyOffset - HISTORY_PAGE_SIZE));
+        return;
+      }
       historyListEl.innerHTML = `<div class="empty-state">No scan history yet.</div>`;
       return;
     }
 
-    historyListEl.innerHTML = hist.items
-      .map(
-        (item) => `
+    const total = Number(hist.total ?? hist.items.length);
+    const itemsHtml = hist.items
+      .map((item) => {
+        const badge = getHistoryBadge(item);
+        const title = item.page_title ? `${item.page_title}` : item.domain;
+        const coverageText =
+          typeof item.coverage_percent === "number"
+            ? `${item.coverage_percent}% coverage`
+            : "Legacy scan";
+        return `
       <div class="history-item">
         <div class="history-meta">
-          <div class="history-domain">${escapeHtml(item.domain)}</div>
+          <div class="history-domain" title="${escapeHtml(item.url)}">${escapeHtml(title)}</div>
+          <div class="history-sub">${escapeHtml(item.domain)} &bull; ${escapeHtml(coverageText)}</div>
           <div class="history-date">${escapeHtml(new Date(item.created_at).toLocaleString())}</div>
         </div>
-        <span class="severity-tag ${levelClass(item.risk_level)}">${escapeHtml(item.risk_score)} ${escapeHtml(item.risk_level)}</span>
-        <button class="btn btn-secondary btn-sm delete-item-btn" data-id="${escapeHtml(item.id)}">Del</button>
-      </div>`
-      )
+        <div class="history-right">
+          <span class="severity-tag ${badge.colorClass}">${escapeHtml(badge.text)}</span>
+          <div class="history-actions">
+            <button class="btn btn-secondary btn-sm view-item-btn" data-id="${escapeHtml(item.id)}">View</button>
+            <button class="btn btn-secondary btn-sm delete-item-btn" data-id="${escapeHtml(item.id)}">Del</button>
+          </div>
+        </div>
+      </div>`;
+      })
       .join("");
+
+    const rangeStart = historyOffset + 1;
+    const rangeEnd = historyOffset + hist.items.length;
+    const showPager = total > HISTORY_PAGE_SIZE || historyOffset > 0;
+    const pagerHtml = showPager
+      ? `<div class="history-pager">
+           <button id="histPrevBtn" class="btn btn-secondary btn-sm"${historyOffset <= 0 ? " disabled" : ""}>Prev</button>
+           <span class="history-date">${escapeHtml(rangeStart)}–${escapeHtml(rangeEnd)} of ${escapeHtml(total)}</span>
+           <button id="histNextBtn" class="btn btn-secondary btn-sm"${hist.has_more ? "" : " disabled"}>Next</button>
+         </div>`
+      : "";
+
+    historyListEl.innerHTML = `${itemsHtml}${pagerHtml}`;
+
+    historyListEl.querySelectorAll(".view-item-btn").forEach((btn) => {
+      btn.addEventListener("click", () => viewSavedScan(btn.getAttribute("data-id")));
+    });
 
     historyListEl.querySelectorAll(".delete-item-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const id = btn.getAttribute("data-id");
         await fetch(`${API_BASE}/api/history/${id}`, { method: "DELETE" });
-        await loadHistory();
+        await loadHistory(historyOffset);
       });
     });
+
+    const prevBtn = document.getElementById("histPrevBtn");
+    if (prevBtn) prevBtn.addEventListener("click", () => loadHistory(historyOffset - HISTORY_PAGE_SIZE));
+    const nextBtn = document.getElementById("histNextBtn");
+    if (nextBtn) nextBtn.addEventListener("click", () => loadHistory(historyOffset + HISTORY_PAGE_SIZE));
   } catch {
     statsBarEl.innerHTML = "";
     historyListEl.innerHTML = `<div class="error-box">History unavailable while backend is offline.</div>`;
@@ -691,11 +811,11 @@ analyzeTextBtn.addEventListener("click", async () => {
   await scoreManualText(text, manualResultEl, url);
 });
 
-refreshHistoryBtn.addEventListener("click", loadHistory);
+refreshHistoryBtn.addEventListener("click", () => loadHistory(historyOffset));
 
 clearHistoryBtn.addEventListener("click", async () => {
   await fetch(`${API_BASE}/api/history`, { method: "DELETE" });
-  await loadHistory();
+  await loadHistory(0);
 });
 
 // Initialize on popup open

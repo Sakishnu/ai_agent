@@ -32,8 +32,19 @@ def get_connection(db_path: str | Path | None = None) -> sqlite3.Connection:
     return conn
 
 
+_SCANS_EXTRA_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("assessed_risk_score", "INTEGER"),
+    ("coverage_percent", "REAL"),
+    ("confidence_level", "TEXT"),
+    ("score_source", "TEXT"),
+    ("scorecard_level", "TEXT"),
+    ("scorecard_color", "TEXT"),
+    ("result_json", "TEXT"),
+)
+
+
 def init_db(db_path: str | Path | None = None) -> None:
-    """Initialize database schema if it does not already exist."""
+    """Initialize database schema and safely migrate new nullable history columns."""
     with get_connection(db_path) as conn:
         conn.execute(
             """
@@ -51,6 +62,13 @@ def init_db(db_path: str | Path | None = None) -> None:
             )
             """
         )
+        existing_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(scans)").fetchall()
+        }
+        for col_name, col_type in _SCANS_EXTRA_COLUMNS:
+            if col_name not in existing_cols:
+                conn.execute(f"ALTER TABLE scans ADD COLUMN {col_name} {col_type}")
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_scans_domain ON scans(domain)"
         )
@@ -82,18 +100,27 @@ def save_scan(
     findings: list[dict[str, Any]],
     signals: dict[str, Any],
     summary: str,
+    assessed_risk_score: int | None = None,
+    coverage_percent: float | None = None,
+    confidence_level: str | None = None,
+    score_source: str | None = None,
+    scorecard_level: str | None = None,
+    scorecard_color: str | None = None,
+    result_payload: dict[str, Any] | None = None,
     db_path: str | Path | None = None,
 ) -> int:
-    """Persist a scan result and return its row ID."""
+    """Persist a completed scan result and return its row ID."""
     created_at = datetime.now(timezone.utc).isoformat()
     with get_connection(db_path) as conn:
         cursor = conn.execute(
             """
             INSERT INTO scans (
                 url, domain, page_title, risk_score, risk_level,
-                findings_json, signals_json, summary, created_at
+                findings_json, signals_json, summary, created_at,
+                assessed_risk_score, coverage_percent, confidence_level,
+                score_source, scorecard_level, scorecard_color, result_json
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 url,
@@ -105,6 +132,13 @@ def save_scan(
                 json.dumps(signals),
                 summary,
                 created_at,
+                assessed_risk_score,
+                coverage_percent,
+                confidence_level,
+                score_source,
+                scorecard_level,
+                scorecard_color,
+                json.dumps(result_payload) if result_payload is not None else None,
             ),
         )
         conn.commit()
@@ -112,6 +146,9 @@ def save_scan(
 
 
 def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    keys = set(row.keys())
+    raw_result = row["result_json"] if "result_json" in keys else None
+    parsed_result = json.loads(raw_result) if raw_result else None
     return {
         "id": row["id"],
         "url": row["url"],
@@ -123,15 +160,39 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         "signals": json.loads(row["signals_json"]),
         "summary": row["summary"],
         "created_at": row["created_at"],
+        "assessed_risk_score": row["assessed_risk_score"] if "assessed_risk_score" in keys else None,
+        "coverage_percent": row["coverage_percent"] if "coverage_percent" in keys else None,
+        "confidence_level": row["confidence_level"] if "confidence_level" in keys else None,
+        "score_source": row["score_source"] if "score_source" in keys else None,
+        "scorecard_level": row["scorecard_level"] if "scorecard_level" in keys else None,
+        "scorecard_color": row["scorecard_color"] if "scorecard_color" in keys else None,
+        "result_json": parsed_result,
     }
+
+
+def count_history(
+    domain: str | None = None,
+    db_path: str | Path | None = None,
+) -> int:
+    """Count total stored scans, optionally filtered by domain."""
+    with get_connection(db_path) as conn:
+        if domain:
+            row = conn.execute(
+                "SELECT COUNT(*) AS cnt FROM scans WHERE domain = ?",
+                (domain,),
+            ).fetchone()
+        else:
+            row = conn.execute("SELECT COUNT(*) AS cnt FROM scans").fetchone()
+        return int(row["cnt"] or 0)
 
 
 def get_history(
     limit: int = 50,
+    offset: int = 0,
     domain: str | None = None,
     db_path: str | Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Return recent scans, optionally filtered by domain."""
+    """Return recent scans sorted newest first, supporting pagination and domain filter."""
     with get_connection(db_path) as conn:
         if domain:
             rows = conn.execute(
@@ -139,18 +200,18 @@ def get_history(
                 SELECT * FROM scans
                 WHERE domain = ?
                 ORDER BY id DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (domain, limit),
+                (domain, limit, offset),
             ).fetchall()
         else:
             rows = conn.execute(
                 """
                 SELECT * FROM scans
                 ORDER BY id DESC
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (limit,),
+                (limit, offset),
             ).fetchall()
         return [_row_to_dict(row) for row in rows]
 

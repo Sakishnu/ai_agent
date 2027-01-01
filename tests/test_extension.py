@@ -128,3 +128,10 @@ def test_phase3_scorecard_ui_contracts_and_accessibility():
         # Phase 4.1: clearly distinguish detected risk actions from missing-disclosure checks
         assert "Action:" in src
         assert "Verify (Missing Disclosure):" in src
+
+    # Phase 4.2: History pagination, view saved scan, and delete controls
+    assert "/api/history?limit=" in popup_js
+    assert "/api/history/${scanId}" in popup_js
+    assert "viewSavedScan" in popup_js
+    assert "Back to History" in popup_js
+    assert "coverage_percent" in popup_js
