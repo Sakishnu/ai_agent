@@ -937,17 +937,77 @@
     .cg-bubble[data-emotion="shocked"] .cg-bubble-score { color: #fb923c; }
     .cg-bubble[data-emotion="critical"] { border-color: rgba(255, 77, 109, 0.9); }
     .cg-bubble[data-emotion="critical"] .cg-bubble-score { color: #ff4d6d; }
+    .cg-robot-wrap {
+      position: relative;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
     .cg-robot-btn {
       pointer-events: auto;
+      touch-action: none;
       background: transparent;
       border: none;
       padding: 0;
       width: 78px;
       height: 82px;
-      cursor: pointer;
+      cursor: grab;
       position: relative;
       filter: drop-shadow(0 8px 14px rgba(15, 23, 42, 0.38));
       transition: transform 0.2s ease;
+    }
+    .cg-robot-btn.dragging {
+      cursor: grabbing;
+      transition: none;
+    }
+    .cg-bot-close {
+      position: absolute;
+      top: -4px;
+      left: -2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      cursor: pointer;
+      pointer-events: auto;
+      z-index: 3;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.38);
+      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .cg-bot-close:hover {
+      background: #fb7185;
+      border-color: #fda4af;
+      color: #ffffff;
+      transform: scale(1.14);
+    }
+    .cg-bot-close:active { transform: scale(0.95); }
+    .cg-bot-close:focus-visible { outline: 2px solid #00f5ff; outline-offset: 2px; }
+    .cg-dock.cg-bot-closing .cg-bubble,
+    .cg-dock.cg-bot-closing .cg-panel {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+    .cg-dock.cg-bot-closing .cg-bot-close {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
+    .cg-dock.cg-bot-closing .cg-robot-btn {
+      pointer-events: none;
+      transform-origin: 50% 72%;
+      animation: cg-bot-fall 0.95s cubic-bezier(0.36, 0, 0.66, -0.1) forwards;
     }
     .cg-robot-btn:hover { transform: scale(1.08); }
     .cg-robot-btn:focus-visible {
@@ -1010,6 +1070,15 @@
       40% { transform: translate(2px, -2px) rotate(2deg); }
       60% { transform: translate(-2px, -4px) rotate(-1.5deg); }
       80% { transform: translate(2px, -1px) rotate(1.5deg); }
+    }
+    @keyframes cg-bot-fall {
+      0%   { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+      10%  { transform: translate(-4px, -6px) rotate(-14deg); opacity: 1; }
+      18%  { transform: translate(4px, -3px) rotate(12deg); opacity: 1; }
+      26%  { transform: translate(-2px, -5px) rotate(-8deg); opacity: 1; }
+      36%  { transform: translate(2px, 12px) rotate(14deg); opacity: 1; }
+      72%  { transform: translate(18px, 55vh) rotate(34deg); opacity: 0.92; }
+      100% { transform: translate(28px, calc(100vh + 120px)) rotate(52deg); opacity: 0; }
     }
   `;
 
@@ -1177,25 +1246,165 @@
     );
     const robotPill = h("span", { className: "cg-robot-pill", id: "cg-robot-pill", textContent: "..." });
     const robotAvatar = h("span", { id: "cg-robot-avatar" }, buildRobotSvgNode("curious"));
+    const botCloseBtn = h("button", {
+      className: "cg-bot-close",
+      id: "cg-bot-close-btn",
+      type: "button",
+      title: "Dismiss assistant",
+      "aria-label": "Close ConsentGuard AI Assistant",
+      textContent: "×"
+    });
     const robotBtn = h(
       "button",
       {
         className: "cg-robot-btn",
         id: "cg-robot-btn",
+        type: "button",
         "data-emotion": "curious",
-        title: "Toggle ConsentGuard AI Assistant",
+        title: "Toggle or drag ConsentGuard AI Assistant",
         "aria-label": "Toggle ConsentGuard AI Assistant"
       },
       robotPill,
       robotAvatar
     );
-    const robotRow = h("div", { className: "cg-robot-row" }, bubble, robotBtn);
+    const robotWrap = h("div", { className: "cg-robot-wrap" }, botCloseBtn, robotBtn);
+    const robotRow = h("div", { className: "cg-robot-row" }, bubble, robotWrap);
     const dock = h("div", { className: "cg-dock" }, panel, robotRow);
 
     shadow.appendChild(dock);
     (document.body || document.documentElement).appendChild(host);
 
     let lastRiskScore = null;
+    let isClosingBot = false;
+
+    // --- Draggable bot logic (independent of click & close) ---
+    let dragPointerId = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let hostStartLeft = 0;
+    let hostStartTop = 0;
+    let hasMovedDuringDrag = false;
+    let suppressNextRobotClick = false;
+    let hasCustomPosition = false;
+    const DRAG_THRESHOLD_PX = 4;
+
+    function clampHostToViewport(left, top) {
+      const rect = host.getBoundingClientRect();
+      const maxLeft = Math.max(0, window.innerWidth - rect.width);
+      const maxTop = Math.max(0, window.innerHeight - rect.height);
+      return {
+        left: Math.min(Math.max(0, left), maxLeft),
+        top: Math.min(Math.max(0, top), maxTop)
+      };
+    }
+
+    function onRobotPointerDown(e) {
+      if (isClosingBot || e.button !== 0) return;
+      const rect = host.getBoundingClientRect();
+      dragPointerId = e.pointerId;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      hostStartLeft = rect.left;
+      hostStartTop = rect.top;
+      hasMovedDuringDrag = false;
+      try {
+        robotBtn.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable
+      }
+    }
+
+    function onRobotPointerMove(e) {
+      if (dragPointerId === null || e.pointerId !== dragPointerId || isClosingBot) return;
+      const dx = e.clientX - dragStartX;
+      const dy = e.clientY - dragStartY;
+      if (!hasMovedDuringDrag && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) {
+        return;
+      }
+      if (!hasMovedDuringDrag) {
+        hasMovedDuringDrag = true;
+        hasCustomPosition = true;
+        host.style.right = "auto";
+        host.style.bottom = "auto";
+        robotBtn.classList.add("dragging");
+      }
+      const next = clampHostToViewport(hostStartLeft + dx, hostStartTop + dy);
+      host.style.left = `${next.left}px`;
+      host.style.top = `${next.top}px`;
+    }
+
+    function onRobotPointerUp(e) {
+      if (dragPointerId === null || e.pointerId !== dragPointerId) return;
+      try {
+        robotBtn.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture was already released
+      }
+      robotBtn.classList.remove("dragging");
+      if (hasMovedDuringDrag) {
+        suppressNextRobotClick = true;
+        setTimeout(() => {
+          suppressNextRobotClick = false;
+        }, 50);
+      }
+      dragPointerId = null;
+      hasMovedDuringDrag = false;
+    }
+
+    function onWindowResize() {
+      if (!hasCustomPosition || isClosingBot || !host.isConnected) return;
+      const rect = host.getBoundingClientRect();
+      const next = clampHostToViewport(rect.left, rect.top);
+      host.style.left = `${next.left}px`;
+      host.style.top = `${next.top}px`;
+    }
+
+    robotBtn.addEventListener("pointerdown", onRobotPointerDown);
+    robotBtn.addEventListener("pointermove", onRobotPointerMove);
+    robotBtn.addEventListener("pointerup", onRobotPointerUp);
+    robotBtn.addEventListener("pointercancel", onRobotPointerUp);
+    window.addEventListener("resize", onWindowResize);
+
+    // --- Cute close button with wobble-and-fall animation ---
+    function dismissBotWithFall() {
+      if (isClosingBot) return;
+      isClosingBot = true;
+      dock.classList.add("cg-bot-closing");
+
+      let removed = false;
+      let fallbackTimer = null;
+
+      const finishRemoval = () => {
+        if (removed) return;
+        removed = true;
+        if (fallbackTimer !== null) {
+          clearTimeout(fallbackTimer);
+          fallbackTimer = null;
+        }
+        robotBtn.removeEventListener("animationend", onFallEnd);
+        window.removeEventListener("resize", onWindowResize);
+        panelController = null;
+        if (host.isConnected) {
+          host.remove();
+        }
+      };
+
+      const onFallEnd = (e) => {
+        if (e.target !== robotBtn || e.animationName !== "cg-bot-fall") return;
+        finishRemoval();
+      };
+
+      robotBtn.addEventListener("animationend", onFallEnd);
+      fallbackTimer = setTimeout(finishRemoval, 1100);
+    }
+
+    botCloseBtn.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+    });
+    botCloseBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      dismissBotWithFall();
+    });
 
     function updateRobotState(score, emotion, labelText, messageText) {
       panel.setAttribute("data-emotion", emotion);
@@ -1216,6 +1425,7 @@
     }
 
     function togglePanel(forceOpen) {
+      if (isClosingBot) return;
       const nextOpen =
         typeof forceOpen === "boolean" ? forceOpen : !panel.classList.contains("open");
       panel.classList.toggle("open", nextOpen);
@@ -1227,11 +1437,23 @@
       } else {
         bubble.classList.remove("hidden");
       }
+      if (hasCustomPosition && host.isConnected) {
+        const rect = host.getBoundingClientRect();
+        const next = clampHostToViewport(rect.left, rect.top);
+        host.style.left = `${next.left}px`;
+        host.style.top = `${next.top}px`;
+      }
     }
 
     panelController = { toggle: togglePanel };
 
-    robotBtn.addEventListener("click", () => togglePanel());
+    robotBtn.addEventListener("click", () => {
+      if (suppressNextRobotClick || isClosingBot) {
+        suppressNextRobotClick = false;
+        return;
+      }
+      togglePanel();
+    });
     bubble.addEventListener("click", () => togglePanel(true));
 
     minBtn.addEventListener("click", () => {
