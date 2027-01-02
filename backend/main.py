@@ -9,11 +9,13 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from backend import database
 from backend.agent import run_agent_workflow
 from backend.analyzer import analyze_consent, load_rules
+from backend.compare import ComparisonValidationError, compare_scans
+from backend.exporter import build_export_filename, generate_csv_report, generate_pdf_report
 from backend.extractor import fetch_and_extract_policy
 from backend.llm_analyzer import analyze_policy_with_ollama
 from backend.multilingual import explain_policy_multilingual
@@ -44,6 +46,7 @@ from backend.models import (
     RiskReportsResponse,
     RiskStatsSummary,
     RulesResponse,
+    ScanComparisonResponse,
     UserPreferences,
 )
 from backend.qa import answer_privacy_question
@@ -313,6 +316,80 @@ def history_endpoint(
         offset=offset,
         has_more=(offset + len(items)) < total,
         items=[RiskReportItem(**item) for item in items],
+    )
+
+
+@app.get("/api/history/compare", response_model=ScanComparisonResponse)
+def compare_history_endpoint(
+    previous_id: int = Query(..., ge=1),
+    latest_id: int = Query(..., ge=1),
+) -> ScanComparisonResponse:
+    """Compare two saved scans of the same website, ordered chronologically."""
+    if previous_id == latest_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Select two different scans to compare.",
+        )
+
+    scan_a = database.get_scan_by_id(previous_id)
+    if scan_a is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Scan record with scan_id={previous_id} was not found.",
+        )
+
+    scan_b = database.get_scan_by_id(latest_id)
+    if scan_b is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Scan record with scan_id={latest_id} was not found.",
+        )
+
+    try:
+        return compare_scans(scan_a, scan_b)
+    except ComparisonValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/history/{scan_id}/export/pdf")
+def export_history_pdf(scan_id: int) -> Response:
+    """Export a saved scan record as a downloadable PDF privacy risk report."""
+    record = database.get_scan_by_id(scan_id)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Scan record with scan_id={scan_id} was not found.",
+        )
+    pdf_bytes = generate_pdf_report(record)
+    filename = build_export_filename(record, "pdf")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@app.get("/api/history/{scan_id}/export/csv")
+def export_history_csv(scan_id: int) -> Response:
+    """Export structured category-level findings for a saved scan as CSV."""
+    record = database.get_scan_by_id(scan_id)
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Scan record with scan_id={scan_id} was not found.",
+        )
+    csv_text = generate_csv_report(record)
+    filename = build_export_filename(record, "csv")
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 

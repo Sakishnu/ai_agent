@@ -135,6 +135,37 @@ def test_phase3_to_4_scorecard_ui_contracts_and_history():
     assert "Back to History" in popup_js
     assert "history-pager" in popup_js
 
+    # Phase 4.3: Scan Comparison UI contracts inside History tab (no 4th tab)
+    popup_html = (EXTENSION_DIR / "popup.html").read_text(encoding="utf-8")
+    assert 'data-tab="compare"' not in popup_html
+    assert "compareBar" in popup_html
+    assert "compareSelectedBtn" in popup_html
+    assert "clearCompareBtn" in popup_html
+    assert "/api/history/compare?previous_id=" in popup_js
+    assert "selectedCompareScans" in popup_js
+    assert "compare-checkbox" in popup_js
+    assert "renderScanComparison" in popup_js
+    assert "Became Unspecified" in popup_js
+    assert "No Longer Detected" in popup_js
+    assert "Newly Detected" in popup_js
+    assert "Latest Scan Recommendation" in popup_js
+    assert "Added evidence:" in popup_js
+    assert "Removed evidence:" in popup_js
+    assert "normalizeDomain" in popup_js
+    assert ".compare-bar" in popup_css
+    assert ".compare-grid" in popup_css
+    assert ".compare-checkbox" in popup_css
+
+    # Phase 4.4: Exportable PDF and CSV reports inside popup
+    assert "/export/${format}" in popup_js
+    assert "Export PDF" in popup_js
+    assert "Export CSV" in popup_js
+    assert "downloadScanReport" in popup_js
+    assert "buildExportBarHtml" in popup_js
+    assert "wireExportControls" in popup_js
+    assert ".export-bar" in popup_css
+    assert ".export-status" in popup_css
+
     # Ensure zero git conflict markers remain in any extension file or this test
     for rel in ("background.js", "content.js", "popup.css", "popup.js"):
         txt = (EXTENSION_DIR / rel).read_text(encoding="utf-8")

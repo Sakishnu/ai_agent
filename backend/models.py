@@ -524,3 +524,74 @@ class AgentRunResponse(BaseModel):
     privacy_score: DeterministicScoreResponse
     preferences_checked: UserPreferences
     recommendation: ConsentRecommendation
+
+
+class ScanSnapshotSummary(BaseModel):
+    """Compact summary of a saved scan used in a two-scan comparison."""
+
+    id: int
+    url: str
+    domain: str
+    page_title: str = ""
+    created_at: str
+    risk_score: int = Field(ge=0, le=100)
+    risk_level: str
+    scorecard_level: str | None = None
+    scorecard_color: str | None = None
+    assessed_risk_score: int | None = Field(default=None, ge=0, le=100)
+    coverage_percent: float | None = Field(default=None, ge=0.0, le=100.0)
+    confidence_level: str | None = None
+    score_source: str | None = None
+    has_dimension_data: bool = False
+
+
+class DimensionComparison(BaseModel):
+    """Comparison result for a single privacy risk dimension."""
+
+    dimension: str
+    label: str
+    change_type: str = Field(
+        pattern=(
+            "^(newly_detected|no_longer_detected|became_unspecified|"
+            "newly_limited|unchanged_risk|unchanged_limited|"
+            "still_unspecified|unavailable)$"
+        )
+    )
+    previous_status: str | None = None
+    latest_status: str | None = None
+    previous_points: int | None = None
+    latest_points: int | None = None
+    points_delta: int | None = None
+    has_conflict_previous: bool = False
+    has_conflict_latest: bool = False
+    conflict_change: str = Field(
+        default="none",
+        pattern="^(introduced|resolved|unchanged_conflict|none)$",
+    )
+    added_evidence: list[str] = Field(default_factory=list)
+    removed_evidence: list[str] = Field(default_factory=list)
+    added_sub_categories: list[str] = Field(default_factory=list)
+    removed_sub_categories: list[str] = Field(default_factory=list)
+    summary: str
+
+
+class ScanComparisonResponse(BaseModel):
+    """Structured comparison between two chronological scans of the same website."""
+
+    domain: str
+    previous_scan: ScanSnapshotSummary
+    latest_scan: ScanSnapshotSummary
+    score_delta: int
+    risk_trend: str = Field(pattern="^(increased|decreased|unchanged)$")
+    risk_trend_label: str
+    assessed_score_delta: int | None = None
+    coverage_delta: float | None = None
+    confidence_changed: bool = False
+    has_full_dimension_data: bool = False
+    warnings: list[str] = Field(default_factory=list)
+    newly_detected_dimensions: list[str] = Field(default_factory=list)
+    no_longer_detected_dimensions: list[str] = Field(default_factory=list)
+    became_unspecified_dimensions: list[str] = Field(default_factory=list)
+    dimensions: list[DimensionComparison] = Field(default_factory=list)
+    latest_recommendation: dict[str, Any] | None = None
+    summary: str

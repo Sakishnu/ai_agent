@@ -822,6 +822,141 @@ textarea:focus,
   margin-bottom: 8px;
 }
 
+.compare-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 9px;
+  margin-bottom: 9px;
+}
+
+.compare-status {
+  font-size: 11px;
+  color: var(--muted);
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-checkbox {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.compare-checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+  margin-bottom: 9px;
+}
+
+.compare-snap {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 9px;
+  font-size: 11px;
+}
+
+.compare-snap-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+
+.compare-snap-score {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.15;
+}
+
+.compare-snap-meta {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 3px;
+  line-height: 1.3;
+}
+
+.compare-delta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 9px;
+}
+
+.compare-ev-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #f1f5f9;
+  margin-top: 5px;
+  margin-bottom: 2px;
+}
+
+.ev-added {
+  border-left: 3px solid var(--sc-red);
+}
+
+.ev-removed {
+  border-left: 3px solid var(--sc-green);
+}
+
+.compare-subcat-diff {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.export-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 9px;
+  margin-bottom: 9px;
+}
+
+.export-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.export-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.export-status {
+  font-size: 11px;
+  color: var(--muted);
+  margin: -4px 0 8px;
+}
+
+.export-status.export-error {
+  color: #fca5a5;
+}
+
 .empty-state,
 .error-box {
   background: var(--surface);

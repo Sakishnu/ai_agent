@@ -17,6 +17,9 @@ const statsBarEl = document.getElementById("statsBar");
 const historyListEl = document.getElementById("historyList");
 const refreshHistoryBtn = document.getElementById("refreshHistoryBtn");
 const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+const compareStatusEl = document.getElementById("compareStatus");
+const clearCompareBtn = document.getElementById("clearCompareBtn");
+const compareSelectedBtn = document.getElementById("compareSelectedBtn");
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -198,6 +201,90 @@ function renderDimensionCard(dim, scoreSource) {
       ${evidenceHtml}
       ${dim.recommendation ? `<div class="${recClass}"><strong>${escapeHtml(recLabel)}</strong> ${escapeHtml(dim.recommendation)}</div>` : ""}
     </div>
+  `;
+}
+
+function extractDownloadFilename(contentDisposition, fallbackName) {
+  if (!contentDisposition) return fallbackName;
+  const match = /filename="([^"]+)"/i.exec(contentDisposition);
+  if (match && match[1]) {
+    const clean = match[1].replace(/[^a-zA-Z0-9._-]/g, "_");
+    if (clean) return clean;
+  }
+  return fallbackName;
+}
+
+async function downloadScanReport(scanId, format, btnEl, statusEl) {
+  if (!scanId || (format !== "pdf" && format !== "csv")) return;
+  const originalText = btnEl ? btnEl.textContent : "";
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "Exporting...";
+  }
+  if (statusEl) {
+    statusEl.textContent = "";
+    statusEl.className = "export-status";
+  }
+  try {
+    const res = await fetch(`${API_BASE}/api/history/${encodeURIComponent(scanId)}/export/${format}`);
+    if (!res.ok) {
+      let msg = `Export failed (HTTP ${res.status})`;
+      try {
+        const errBody = await res.json();
+        msg = errBody.detail || errBody.message || msg;
+      } catch {
+        // keep default message
+      }
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const fallbackName = `consentguard-scan-${scanId}.${format}`;
+    const filename = extractDownloadFilename(res.headers.get("Content-Disposition"), fallbackName);
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    if (statusEl) {
+      statusEl.textContent = `Downloaded ${filename}`;
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.textContent = err?.message || `Could not export ${format.toUpperCase()} report.`;
+      statusEl.className = "export-status export-error";
+    }
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = originalText;
+    }
+  }
+}
+
+function wireExportControls(container, scanId) {
+  const statusEl = container.querySelector(".export-status");
+  container.querySelectorAll(".export-report-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const fmt = btn.getAttribute("data-format");
+      downloadScanReport(scanId, fmt, btn, statusEl);
+    });
+  });
+}
+
+function buildExportBarHtml(scanId) {
+  if (!scanId) return "";
+  return `
+    <div class="export-bar">
+      <span class="export-label">Export Report</span>
+      <div class="export-actions">
+        <button class="btn btn-secondary btn-sm export-report-btn" data-id="${escapeHtml(scanId)}" data-format="pdf">Export PDF</button>
+        <button class="btn btn-secondary btn-sm export-report-btn" data-id="${escapeHtml(scanId)}" data-format="csv">Export CSV</button>
+      </div>
+    </div>
+    <div class="export-status" role="status" aria-live="polite"></div>
   `;
 }
 
@@ -394,8 +481,13 @@ function renderScorecard(container, scoreObj, options = {}) {
     </details>
   `;
 
+  const exportBarHtml = options.scanId && !options.hideExportBar
+    ? buildExportBarHtml(options.scanId)
+    : "";
+
   container.innerHTML = `
     ${scoreSummaryHtml}
+    ${exportBarHtml}
     ${conflictBannerHtml}
     ${topFindingsHtml}
     ${recHtml}
@@ -404,6 +496,10 @@ function renderScorecard(container, scoreObj, options = {}) {
     ${refsHtml}
     <div class="disclaimer-note">${escapeHtml(scoreObj.disclaimer || "Prototype estimate only — not legal advice.")}</div>
   `;
+
+  if (options.scanId && !options.hideExportBar) {
+    wireExportControls(container, options.scanId);
+  }
 }
 
 async function runScorecardForPage(pageData, targetContainer, updateBadge = false) {
@@ -427,6 +523,7 @@ async function runScorecardForPage(pageData, targetContainer, updateBadge = fals
     const data = await res.json();
     const scoreObj = data.privacy_score || {};
     renderScorecard(targetContainer, scoreObj, {
+      scanId: data.scan_id,
       observedBehaviour: data.observed_behaviour,
       policyExtracted: Boolean(data.policy_statements?.policy_extracted),
       extractionError: data.policy_statements?.extraction_error || "",
@@ -495,6 +592,7 @@ async function analyzeManualUrl(url, targetContainer) {
     }
     const agentData = await res.json();
     renderScorecard(targetContainer, agentData.privacy_score || {}, {
+      scanId: agentData.scan_id,
       observedBehaviour: agentData.observed_behaviour,
       policyExtracted: Boolean(agentData.policy_statements?.policy_extracted),
       extractionError: agentData.policy_statements?.extraction_error || "",
@@ -548,6 +646,310 @@ async function scanActiveTab() {
 
 const HISTORY_PAGE_SIZE = 10;
 let historyOffset = 0;
+let selectedCompareScans = []; // [{ id: number, domain: string }]
+
+function normalizeDomain(domain, url) {
+  let raw = String(domain || "").trim().toLowerCase();
+  if (!raw && url) {
+    try {
+      raw = new URL(url).hostname.toLowerCase();
+    } catch {
+      raw = "";
+    }
+  }
+  if (raw.startsWith("http://") || raw.startsWith("https://")) {
+    try {
+      raw = new URL(raw).hostname.toLowerCase();
+    } catch {
+      // keep raw
+    }
+  }
+  if (raw.includes(":") && !raw.startsWith("[")) {
+    raw = raw.split(":")[0];
+  }
+  raw = raw.replace(/\.+$/, "");
+  if (raw.startsWith("www.") && raw.length > 4) {
+    raw = raw.slice(4);
+  }
+  return raw;
+}
+
+function updateCompareBar() {
+  if (!compareStatusEl || !clearCompareBtn || !compareSelectedBtn) return;
+  const count = selectedCompareScans.length;
+  if (count === 0) {
+    compareStatusEl.textContent = "Select 2 scans of the same site to compare";
+  } else if (count === 1) {
+    compareStatusEl.textContent = `1/2 selected (${selectedCompareScans[0].domain}) — pick 1 more`;
+  } else {
+    compareStatusEl.textContent = `2/2 selected (${selectedCompareScans[0].domain}) — ready`;
+  }
+  clearCompareBtn.disabled = count === 0;
+  compareSelectedBtn.disabled = count !== 2;
+}
+
+function syncCompareCheckboxes() {
+  const lockedDomain = selectedCompareScans.length > 0 ? selectedCompareScans[0].domain : null;
+  const isFull = selectedCompareScans.length >= 2;
+  const selectedIds = new Set(selectedCompareScans.map((s) => s.id));
+
+  historyListEl.querySelectorAll(".compare-checkbox").forEach((cb) => {
+    const id = Number(cb.getAttribute("data-id"));
+    const normDomain = cb.getAttribute("data-domain") || "";
+    const isChecked = selectedIds.has(id);
+    cb.checked = isChecked;
+    if (isChecked) {
+      cb.disabled = false;
+      cb.title = "Selected for comparison";
+    } else if (isFull) {
+      cb.disabled = true;
+      cb.title = "Maximum of 2 scans can be compared at once";
+    } else if (lockedDomain && normDomain !== lockedDomain) {
+      cb.disabled = true;
+      cb.title = "Select scans from the same website to compare";
+    } else {
+      cb.disabled = false;
+      cb.title = "Select for comparison";
+    }
+  });
+}
+
+function formatStatusLabel(status) {
+  const map = {
+    detected: "Detected",
+    absent_disclosed: "Limited",
+    unknown: "Not Specified"
+  };
+  return map[status] || "Unavailable";
+}
+
+function getCompareDimBadge(changeType) {
+  const map = {
+    newly_detected: { cls: "sc-red", text: "▲ Newly Detected" },
+    no_longer_detected: { cls: "sc-green", text: "✓ No Longer Detected" },
+    became_unspecified: { cls: "sc-yellow", text: "⚠ Became Unspecified" },
+    newly_limited: { cls: "sc-green", text: "✓ Newly Limited" },
+    unchanged_risk: { cls: "sc-red", text: "● Still Detected" },
+    unchanged_limited: { cls: "sc-green", text: "✓ Still Limited" },
+    still_unspecified: { cls: "dim-not-specified", text: "Not Specified" },
+    unavailable: { cls: "dim-not-specified", text: "Unavailable" }
+  };
+  return map[changeType] || { cls: "dim-not-specified", text: String(changeType || "Unknown") };
+}
+
+function formatSignedNumber(val, suffix = "") {
+  if (typeof val !== "number" || Number.isNaN(val)) return "—";
+  if (val > 0) return `+${val}${suffix}`;
+  return `${val}${suffix}`;
+}
+
+function renderScanComparison(data) {
+  const prev = data.previous_scan || {};
+  const latest = data.latest_scan || {};
+  const trendClass =
+    data.risk_trend === "increased"
+      ? "sc-red"
+      : data.risk_trend === "decreased"
+      ? "sc-green"
+      : "sc-yellow";
+  const trendPrefix =
+    data.risk_trend === "increased" ? "▲" : data.risk_trend === "decreased" ? "▼" : "=";
+
+  const warningsHtml = (data.warnings || []).length
+    ? (data.warnings || [])
+        .map((w) => `<div class="conflict-alert"><strong>⚠ Notice:</strong> ${escapeHtml(w)}</div>`)
+        .join("")
+    : "";
+
+  const prevDate = prev.created_at ? new Date(prev.created_at).toLocaleString() : "Unknown date";
+  const latestDate = latest.created_at ? new Date(latest.created_at).toLocaleString() : "Unknown date";
+  const prevCov = typeof prev.coverage_percent === "number" ? `${prev.coverage_percent}%` : "Legacy";
+  const latestCov = typeof latest.coverage_percent === "number" ? `${latest.coverage_percent}%` : "Legacy";
+  const prevAssessed =
+    typeof prev.assessed_risk_score === "number" ? `${prev.assessed_risk_score}/100` : "Not assessed";
+  const latestAssessed =
+    typeof latest.assessed_risk_score === "number" ? `${latest.assessed_risk_score}/100` : "Not assessed";
+  const prevConf = prev.confidence_level ? formatConfidenceLabel(prev.confidence_level) : "Unavailable";
+  const latestConf = latest.confidence_level ? formatConfidenceLabel(latest.confidence_level) : "Unavailable";
+  const prevSrc = prev.score_source ? formatSourceLabel(prev.score_source) : "Legacy / unknown";
+  const latestSrc = latest.score_source ? formatSourceLabel(latest.score_source) : "Legacy / unknown";
+
+  const deltaChips = [
+    `<span class="chip ${data.score_delta > 0 ? "chip-warn" : ""}">Score: ${escapeHtml(formatSignedNumber(data.score_delta))}</span>`
+  ];
+  if (typeof data.assessed_score_delta === "number") {
+    deltaChips.push(`<span class="chip">Assessed: ${escapeHtml(formatSignedNumber(data.assessed_score_delta))}</span>`);
+  }
+  if (typeof data.coverage_delta === "number") {
+    deltaChips.push(
+      `<span class="chip ${data.coverage_delta < 0 ? "chip-warn" : ""}">Coverage: ${escapeHtml(
+        formatSignedNumber(data.coverage_delta, "%")
+      )}</span>`
+    );
+  }
+  if (data.newly_detected_dimensions?.length) {
+    deltaChips.push(
+      `<span class="chip chip-warn">${escapeHtml(data.newly_detected_dimensions.length)} Newly Detected</span>`
+    );
+  }
+  if (data.no_longer_detected_dimensions?.length) {
+    deltaChips.push(
+      `<span class="chip">${escapeHtml(data.no_longer_detected_dimensions.length)} No Longer Detected</span>`
+    );
+  }
+  if (data.became_unspecified_dimensions?.length) {
+    deltaChips.push(
+      `<span class="chip chip-warn">${escapeHtml(data.became_unspecified_dimensions.length)} Became Unspecified</span>`
+    );
+  }
+
+  const dimsHtml = (data.dimensions || [])
+    .map((d) => {
+      const badge = getCompareDimBadge(d.change_type);
+      const statusTransition =
+        d.previous_status && d.latest_status
+          ? `${formatStatusLabel(d.previous_status)} → ${formatStatusLabel(d.latest_status)}`
+          : "Detailed status unavailable";
+      const ptsText =
+        typeof d.points_delta === "number" ? ` (${formatSignedNumber(d.points_delta)} pts)` : "";
+
+      let conflictNote = "";
+      if (d.conflict_change === "introduced") {
+        conflictNote = `<div class="compare-subcat-diff"><strong>Conflict:</strong> Introduced in latest scan</div>`;
+      } else if (d.conflict_change === "resolved") {
+        conflictNote = `<div class="compare-subcat-diff"><strong>Conflict:</strong> Not present in latest scan</div>`;
+      } else if (d.conflict_change === "unchanged_conflict") {
+        conflictNote = `<div class="compare-subcat-diff"><strong>Conflict:</strong> Present in both scans</div>`;
+      }
+
+      const subDiffParts = [];
+      if (d.added_sub_categories?.length) {
+        subDiffParts.push(`Added: ${escapeHtml(d.added_sub_categories.join(", "))}`);
+      }
+      if (d.removed_sub_categories?.length) {
+        subDiffParts.push(`Removed: ${escapeHtml(d.removed_sub_categories.join(", "))}`);
+      }
+      const subDiffHtml = subDiffParts.length
+        ? `<div class="compare-subcat-diff"><strong>Subcategories:</strong> ${subDiffParts.join(" | ")}</div>`
+        : "";
+
+      const addedEvHtml = (d.added_evidence || []).length
+        ? `<div class="compare-ev-label">Added evidence:</div>` +
+          d.added_evidence
+            .slice(0, 3)
+            .map((e) => `<div class="finding-evidence ev-added">&ldquo;${escapeHtml(e)}&rdquo;</div>`)
+            .join("")
+        : "";
+      const removedEvHtml = (d.removed_evidence || []).length
+        ? `<div class="compare-ev-label">Removed evidence:</div>` +
+          d.removed_evidence
+            .slice(0, 3)
+            .map((e) => `<div class="finding-evidence ev-removed">&ldquo;${escapeHtml(e)}&rdquo;</div>`)
+            .join("")
+        : "";
+
+      return `
+        <div class="dim-card">
+          <div class="dim-header">
+            <span class="dim-title">${escapeHtml(d.label)}</span>
+            <span class="dim-pill ${badge.cls}">${escapeHtml(badge.text)}</span>
+          </div>
+          <div class="finding-desc">${escapeHtml(statusTransition)}${escapeHtml(ptsText)}</div>
+          <div class="finding-desc" style="color:#e2e8f0;">${escapeHtml(d.summary)}</div>
+          ${conflictNote}
+          ${subDiffHtml}
+          ${addedEvHtml}
+          ${removedEvHtml}
+        </div>
+      `;
+    })
+    .join("");
+
+  const rec = data.latest_recommendation;
+  const recHtml = rec
+    ? `
+      <div class="section-title">Latest Scan Recommendation</div>
+      <div class="rec-card">
+        <div>${escapeHtml(rec.reason || "Review site privacy settings before consenting.")}</div>
+        ${rec.manual_guidance ? `<div class="finding-desc" style="margin-top:4px;margin-bottom:0;">${escapeHtml(rec.manual_guidance)}</div>` : ""}
+      </div>
+    `
+    : "";
+
+  historyListEl.innerHTML = `
+    <div class="history-detail-bar">
+      <button id="backToHistoryBtn" class="btn btn-secondary btn-sm">&larr; Back to History</button>
+      <span class="history-date">${escapeHtml(data.domain)}</span>
+    </div>
+    <div class="scorecard-banner ${trendClass}" role="status" aria-live="polite">
+      <div class="scorecard-top">
+        <span class="scorecard-score">${escapeHtml(prev.risk_score)} → ${escapeHtml(latest.risk_score)}</span>
+        <span class="scorecard-pill ${trendClass}">${escapeHtml(`${trendPrefix} ${data.risk_trend_label}`)}</span>
+      </div>
+      <div class="finding-desc" style="margin-top:6px;margin-bottom:0;color:#f8fafc;">${escapeHtml(data.summary)}</div>
+    </div>
+    ${warningsHtml}
+    <div class="compare-grid">
+      <div class="compare-snap">
+        <div class="compare-snap-label">Previous Scan #${escapeHtml(prev.id)}</div>
+        <div class="compare-snap-score">${escapeHtml(prev.risk_score)} / 100</div>
+        <div class="compare-snap-meta">${escapeHtml(prev.scorecard_level || prev.risk_level)}</div>
+        <div class="compare-snap-meta">Assessed: ${escapeHtml(prevAssessed)}</div>
+        <div class="compare-snap-meta">Coverage: ${escapeHtml(prevCov)}</div>
+        <div class="compare-snap-meta">Confidence: ${escapeHtml(prevConf)}</div>
+        <div class="compare-snap-meta">Source: ${escapeHtml(prevSrc)}</div>
+        <div class="compare-snap-meta">${escapeHtml(prevDate)}</div>
+      </div>
+      <div class="compare-snap">
+        <div class="compare-snap-label">Latest Scan #${escapeHtml(latest.id)}</div>
+        <div class="compare-snap-score">${escapeHtml(latest.risk_score)} / 100</div>
+        <div class="compare-snap-meta">${escapeHtml(latest.scorecard_level || latest.risk_level)}</div>
+        <div class="compare-snap-meta">Assessed: ${escapeHtml(latestAssessed)}</div>
+        <div class="compare-snap-meta">Coverage: ${escapeHtml(latestCov)}</div>
+        <div class="compare-snap-meta">Confidence: ${escapeHtml(latestConf)}</div>
+        <div class="compare-snap-meta">Source: ${escapeHtml(latestSrc)}</div>
+        <div class="compare-snap-meta">${escapeHtml(latestDate)}</div>
+      </div>
+    </div>
+    <div class="compare-delta-row">${deltaChips.join("")}</div>
+    <div class="section-title">5 Privacy Risk Categories Comparison</div>
+    ${dimsHtml}
+    ${recHtml}
+  `;
+
+  document.getElementById("backToHistoryBtn").addEventListener("click", () => loadHistory(historyOffset));
+}
+
+async function compareSelectedScansHandler() {
+  if (selectedCompareScans.length !== 2) return;
+  const [first, second] = selectedCompareScans;
+  historyListEl.innerHTML = `<div class="empty-state">Comparing scans...</div>`;
+  try {
+    const res = await fetch(
+      `${API_BASE}/api/history/compare?previous_id=${encodeURIComponent(first.id)}&latest_id=${encodeURIComponent(second.id)}`
+    );
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const errBody = await res.json();
+        msg = errBody.detail || errBody.message || msg;
+      } catch {
+        // keep default message
+      }
+      throw new Error(msg);
+    }
+    const data = await res.json();
+    renderScanComparison(data);
+  } catch (err) {
+    historyListEl.innerHTML = `
+      <div class="error-box">Could not compare scans: ${escapeHtml(err.message)}</div>
+      <div style="margin-top:8px;text-align:center;">
+        <button id="backToHistoryBtn" class="btn btn-secondary btn-sm">&larr; Back to History</button>
+      </div>
+    `;
+    document.getElementById("backToHistoryBtn").addEventListener("click", () => loadHistory(historyOffset));
+  }
+}
 
 function getHistoryBadge(item) {
   const label = item.scorecard_level || item.risk_level || "LOW RISK";
@@ -577,13 +979,17 @@ async function viewSavedScan(scanId) {
         <button id="backToHistoryBtn" class="btn btn-secondary btn-sm">&larr; Back to History</button>
         <span class="history-date">${escapeHtml(savedAt)}</span>
       </div>
+      ${buildExportBarHtml(item.id)}
       <div id="savedScanContainer"></div>
     `;
     document.getElementById("backToHistoryBtn").addEventListener("click", () => loadHistory(historyOffset));
+    wireExportControls(historyListEl, item.id);
     const detailEl = document.getElementById("savedScanContainer");
     if (item.result_json && item.result_json.privacy_score) {
       const r = item.result_json;
       renderScorecard(detailEl, r.privacy_score, {
+        scanId: item.id,
+        hideExportBar: true,
         observedBehaviour: r.observed_behaviour,
         policyExtracted: Boolean(r.policy_statements?.policy_extracted),
         extractionError: r.policy_statements?.extraction_error || "",
@@ -672,9 +1078,17 @@ async function loadHistory(offset = 0) {
           typeof item.coverage_percent === "number"
             ? `${item.coverage_percent}% coverage`
             : "Legacy scan";
+        const normDom = normalizeDomain(item.domain, item.url);
         return `
       <div class="history-item">
         <div class="history-row">
+          <input
+            type="checkbox"
+            class="compare-checkbox"
+            data-id="${escapeHtml(item.id)}"
+            data-domain="${escapeHtml(normDom)}"
+            aria-label="Select scan #${escapeHtml(item.id)} for comparison"
+          />
           <div class="history-meta">
             <div class="history-domain" title="${escapeHtml(item.url)}">${escapeHtml(title)}</div>
             <div class="history-sub">${escapeHtml(item.domain)} &bull; ${escapeHtml(coverageText)}</div>
@@ -709,6 +1123,32 @@ async function loadHistory(offset = 0) {
       : "";
 
     historyListEl.innerHTML = `${itemsHtml}${pagerHtml}`;
+    syncCompareCheckboxes();
+    updateCompareBar();
+
+    historyListEl.querySelectorAll(".compare-checkbox").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const id = Number(cb.getAttribute("data-id"));
+        const dom = cb.getAttribute("data-domain") || "";
+        if (cb.checked) {
+          if (selectedCompareScans.length >= 2) {
+            cb.checked = false;
+            return;
+          }
+          if (selectedCompareScans.length > 0 && selectedCompareScans[0].domain !== dom) {
+            cb.checked = false;
+            return;
+          }
+          if (!selectedCompareScans.some((s) => s.id === id)) {
+            selectedCompareScans.push({ id, domain: dom });
+          }
+        } else {
+          selectedCompareScans = selectedCompareScans.filter((s) => s.id !== id);
+        }
+        syncCompareCheckboxes();
+        updateCompareBar();
+      });
+    });
 
     historyListEl.querySelectorAll(".view-item-btn").forEach((btn) => {
       btn.addEventListener("click", () => viewSavedScan(btn.getAttribute("data-id")));
@@ -718,6 +1158,8 @@ async function loadHistory(offset = 0) {
       btn.addEventListener("click", async () => {
         const id = btn.getAttribute("data-id");
         await fetch(`${API_BASE}/api/history/${id}`, { method: "DELETE" });
+        selectedCompareScans = selectedCompareScans.filter((s) => s.id !== Number(id));
+        updateCompareBar();
         await loadHistory(historyOffset);
       });
     });
@@ -870,8 +1312,22 @@ refreshHistoryBtn.addEventListener("click", () => loadHistory(historyOffset));
 
 clearHistoryBtn.addEventListener("click", async () => {
   await fetch(`${API_BASE}/api/history`, { method: "DELETE" });
+  selectedCompareScans = [];
+  updateCompareBar();
   await loadHistory(0);
 });
+
+if (clearCompareBtn) {
+  clearCompareBtn.addEventListener("click", () => {
+    selectedCompareScans = [];
+    syncCompareCheckboxes();
+    updateCompareBar();
+  });
+}
+
+if (compareSelectedBtn) {
+  compareSelectedBtn.addEventListener("click", compareSelectedScansHandler);
+}
 
 // Initialize on popup open
 (async () => {
